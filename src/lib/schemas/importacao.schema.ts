@@ -1,0 +1,135 @@
+import { z } from "zod";
+
+const optionalNullableInt = z
+  .union([z.coerce.number().int(), z.literal(""), z.null(), z.undefined()])
+  .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null));
+
+const optionalNullableNonNegInt = z
+  .union([z.coerce.number().int().min(0), z.literal(""), z.null(), z.undefined()])
+  .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null));
+
+const optionalNullableBool = z
+  .union([z.boolean(), z.string(), z.null(), z.undefined()])
+  .transform((v) => {
+    if (typeof v === "boolean") return v;
+    if (typeof v === "string") {
+      const low = v.trim().toLowerCase();
+      if (low === "true" || low === "1" || low === "sim") return true;
+      if (low === "false" || low === "0" || low === "nao" || low === "não") return false;
+    }
+    return null;
+  });
+
+export const rankingConsolidadoItemSchema = z
+  .object({
+    campeonato: z
+      .string()
+      .trim()
+      .min(1, "Nome do campeonato é obrigatório.")
+      .transform((s) => s.replace(/\s+/g, " ")),
+    ano: z
+      .union([
+        z.coerce.number().int().min(1990).max(2100),
+        z.literal(""),
+        z.null(),
+        z.undefined(),
+      ])
+      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null)),
+    posicao: z
+      .union([z.coerce.number().int().min(1), z.literal(""), z.null(), z.undefined()])
+      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null)),
+    jogador: z
+      .string()
+      .trim()
+      .min(1, "Nome do jogador é obrigatório.")
+      .transform((s) => s.replace(/\s+/g, " ")),
+    apelido: z
+      .string()
+      .trim()
+      .optional()
+      .nullable()
+      .transform((v) =>
+        v && v.replace(/\s+/g, " ").length > 0 ? v.replace(/\s+/g, " ") : null
+      ),
+    jogos: z.coerce
+      .number()
+      .int("Jogos deve ser inteiro.")
+      .min(0, "Jogos não pode ser negativo."),
+    vitorias: z.coerce
+      .number()
+      .int("Vitórias deve ser inteiro.")
+      .min(0, "Vitórias não pode ser negativo."),
+    derrotas: optionalNullableNonNegInt,
+    elegivel_ranking: optionalNullableBool,
+    minimo_jogos: optionalNullableNonNegInt,
+    pontos_campeonato: optionalNullableNonNegInt,
+    pontos: optionalNullableInt,
+    cortes: z
+      .union([z.coerce.number().int().min(0), z.literal(""), z.null(), z.undefined()])
+      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : 0)),
+  })
+  .refine((d) => d.vitorias <= d.jogos, {
+    message: "Vitórias não pode ser maior que o número de jogos.",
+    path: ["vitorias"],
+  })
+  .refine(
+    (d) => d.derrotas === null || d.vitorias + d.derrotas === d.jogos,
+    {
+      message: "Vitórias + Derrotas deve ser igual ao total de Jogos.",
+      path: ["derrotas"],
+    }
+  );
+
+export const partidaDetalhadaItemSchema = z
+  .object({
+    campeonato: z
+      .string()
+      .trim()
+      .min(1, "Nome do campeonato é obrigatório.")
+      .transform((s) => s.replace(/\s+/g, " ")),
+    ano: z
+      .union([
+        z.coerce.number().int().min(1990).max(2100),
+        z.literal(""),
+        z.null(),
+        z.undefined(),
+      ])
+      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null)),
+    data_partida: z
+      .string()
+      .trim()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use o formato YYYY-MM-DD para data_partida.")
+      .optional()
+      .default(() => new Date().toISOString().slice(0, 10)),
+    equipe1: z
+      .array(z.string().trim().min(1))
+      .length(3, "equipe1 deve conter exatamente 3 nomes de jogadores."),
+    equipe2: z
+      .array(z.string().trim().min(1))
+      .length(3, "equipe2 deve conter exatamente 3 nomes de jogadores."),
+    pontos_equipe1: z.coerce.number().int("pontos_equipe1 deve ser inteiro."),
+    pontos_equipe2: z.coerce.number().int("pontos_equipe2 deve ser inteiro."),
+    vencedor: z
+      .union([z.coerce.number().int().min(1).max(2), z.literal(""), z.null(), z.undefined()])
+      .transform((v) => (v === 1 || v === 2 ? v : undefined)),
+  })
+  .refine(
+    (d) => {
+      const all = [...d.equipe1, ...d.equipe2].map((n) =>
+        n
+          .trim()
+          .replace(/\s+/g, " ")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+      );
+      return new Set(all).size === 6;
+    },
+    {
+      message: "Os 6 jogadores da partida devem ser distintos.",
+      path: ["equipe2"],
+    }
+  );
+
+export type RankingConsolidadoItem = z.infer<typeof rankingConsolidadoItemSchema>;
+export type PartidaDetalhadaItem = z.infer<typeof partidaDetalhadaItemSchema>;

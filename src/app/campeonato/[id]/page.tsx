@@ -1,0 +1,192 @@
+import { notFound } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+import type { RankingEntry, StatusCampeonato } from "@/types/domain";
+import { SuspenseBanner } from "@/components/layout/SuspenseBanner";
+import {
+  EdicaoDashboardClient,
+  type EdicaoHeaderInfo,
+} from "@/components/campeonato/EdicaoDashboardClient";
+import {
+  loadHallDaFamaDataset,
+  loadPartidasEdicao,
+  loadPartidasGranularesPublicas,
+} from "@/lib/supabase/hallDaFamaQueries";
+
+export const dynamic = "force-dynamic";
+
+interface PageProps {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ view?: string }>;
+}
+
+interface CampeonatoPublicoViewRow {
+  id: string;
+  nome: string;
+  ano: number | null;
+  data_inicio: string | null;
+  data_fim: string | null;
+  status: StatusCampeonato;
+  min_participacao_ranking: number;
+  em_suspense: boolean;
+  dados_mascarados: boolean;
+  total_partidas_finalizadas: number | null;
+  min_partidas_necessarias: number | null;
+  is_historic_mode: boolean | null;
+}
+
+interface RankingPublicoViewRow {
+  jogador_id: string;
+  nome: string;
+  apelido: string | null;
+  posicao: number | null;
+  ranking_mascarado: boolean;
+  jogos: number | null;
+  vitorias: number | null;
+  derrotas: number | null;
+  pontos: number | null;
+  pontos_campeonato: number | null;
+  cortes: number | null;
+  percentual_vitorias: number | null;
+  elegivel_ranking_oficial: boolean | null;
+}
+
+export default async function PublicCampeonatoPage({
+  params,
+  searchParams,
+}: PageProps) {
+  const { id } = await params;
+  const { view } = await searchParams;
+  const viewMode: "oficial" | "geral" = view === "geral" ? "geral" : "oficial";
+
+  const supabase = await createClient();
+
+  const { data: campData, error: campError } = await supabase
+    .from("vw_campeonatos_publicos")
+    .select("*")
+    .eq("id", id)
+    .maybeSingle();
+
+  if (campError || !campData) {
+    notFound();
+  }
+
+  const camp = campData as CampeonatoPublicoViewRow;
+
+  // MODO SUSPENSE (Crítico): quando dados_mascarados = true no servidor,
+  // NÃO envia placares finais, vitórias, derrotas, ranking ou trios ao cliente.
+  if (camp.dados_mascarados) {
+    const [{ data: nomesMascarados }, { data: aoVivoData }] = await Promise.all(
+      [
+        supabase
+          .from("vw_dashboard_publico_ranking")
+          .select("nome")
+          .eq("campeonato_id", id)
+          .order("nome", { ascending: true }),
+        supabase
+          .from("partidas")
+          .select("id, view_key, times_partida(numero_time, nome)")
+          .eq("campeonato_id", id)
+          .eq("status", "EM_ANDAMENTO")
+          .order("iniciada_em", { ascending: false }),
+      ]
+    );
+
+    const participantesNomes = Array.from(
+      new Set(
+        ((nomesMascarados ?? []) as { nome: string }[]).map((r) => r.nome)
+      )
+    );
+
+    const partidasAoVivo = (
+      (aoVivoData ?? []) as unknown as {
+        id: string;
+        view_key: string;
+        times_partida: { numero_time: number; nome: string }[];
+      }[]
+    ).map((m) => ({
+      id: m.id,
+      view_key: m.view_key,
+      time1Nome:
+        m.times_partida.find((t) => t.numero_time === 1)?.nome ?? "Equipe 1",
+      time2Nome:
+        m.times_partida.find((t) => t.numero_time === 2)?.nome ?? "Equipe 2",
+    }));
+
+    return (
+      <SuspenseBanner
+        campeonatoId={camp.id}
+        campeonatoNome={camp.nome}
+        campeonatoAtivo={camp.status === "ATIVO"}
+        totalPartidasConcluidas={camp.total_partidas_finalizadas ?? 0}
+        participantesNomes={participantesNomes}
+        partidasAoVivo={partidasAoVivo}
+      />
+    );
+  }
+
+  const [
+    { data: rankingRows },
+    partidasEdicao,
+    partidasTodasApp,
+    hallDataset,
+  ] = await Promise.all([
+    supabase
+      .from("vw_dashboard_publico_ranking")
+      .select(
+        "jogador_id, nome, apelido, posicao, ranking_mascarado, jogos, vitorias, derrotas, pontos, pontos_campeonato, cortes, percentual_vitorias, elegivel_ranking_oficial"
+      )
+      .eq("campeonato_id", id)
+      .order("percentual_vitorias", { ascending: false, nullsFirst: false })
+      .order("vitorias", { ascending: false, nullsFirst: false })
+      .order("pontos", { ascending: false, nullsFirst: false })
+      .order("nome", { ascending: true }),
+    loadPartidasEdicao(id),
+    loadPartidasGranularesPublicas(),
+    loadHallDaFamaDataset(),
+  ]);
+
+  const rankingGeral: RankingEntry[] = (
+    (rankingRows ?? []) as RankingPublicoViewRow[]
+  ).map((r) => ({
+    jogador_id: r.jogador_id,
+    nome: r.nome,
+    apelido: r.apelido,
+    posicao: r.posicao,
+    jogos: r.jogos ?? 0,
+    vitorias: r.vitorias ?? 0,
+    derrotas: r.derrotas ?? 0,
+    pontos: r.pontos,
+    pontos_campeonato: r.pontos_campeonato,
+    cortes: r.cortes ?? 0,
+    percentual_vitorias: Number(r.percentual_vitorias ?? 0),
+    elegivel_ranking: r.elegivel_ranking_oficial,
+  }));
+
+  const campeonatoInfo: EdicaoHeaderInfo = {
+    id: camp.id,
+    nome: camp.nome,
+    ano: camp.ano,
+    data_inicio: camp.data_inicio,
+    data_fim: camp.data_fim,
+    status: camp.status,
+    min_participacao_ranking: camp.min_participacao_ranking,
+    min_partidas_necessarias: camp.min_partidas_necessarias ?? 0,
+    total_partidas_finalizadas: camp.total_partidas_finalizadas ?? 0,
+    is_historic_mode: Boolean(camp.is_historic_mode),
+    em_suspense: camp.em_suspense,
+  };
+
+  return (
+    <EdicaoDashboardClient
+      campeonato={campeonatoInfo}
+      initialViewMode={viewMode}
+      rankingGeral={rankingGeral}
+      partidasEdicao={partidasEdicao}
+      partidasTodasApp={partidasTodasApp}
+      hallEdicoes={hallDataset.edicoes}
+      hallJogadores={hallDataset.jogadores}
+      hallRegistros={hallDataset.registros}
+      referenceDateIso={hallDataset.referenceDateIso}
+    />
+  );
+}
