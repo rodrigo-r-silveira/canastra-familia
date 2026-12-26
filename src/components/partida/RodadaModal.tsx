@@ -5,6 +5,7 @@ import { Scissors, AlertCircle } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import type { RodadaPartida, TimePartidaCompleto } from "@/types/domain";
 import { rodadaInputSchema } from "@/lib/schemas/partida.schema";
+import { formatTeamPlayers } from "@/lib/utils/format";
 
 interface RodadaModalProps {
   open: boolean;
@@ -66,9 +67,17 @@ export function RodadaModal({
   if (!time) return null;
 
   const isEditing = Boolean(rodadaExistente?.pontuacao_lancada);
+  const teamLabel = formatTeamPlayers(time.jogadores, time.nome);
+  const canastraNum = canastra === "" ? 0 : Number.parseInt(canastra, 10);
+  const cartasNum = cartas === "" ? 0 : Number.parseInt(cartas, 10);
+  const canastraInvalida =
+    canastra !== "" && (Number.isNaN(canastraNum) || canastraNum % 100 !== 0);
+  const cartasInvalida =
+    cartas !== "" && (Number.isNaN(cartasNum) || cartasNum % 10 !== 0);
+
   const previewTotal =
-    (Number.parseInt(canastra, 10) || 0) +
-    (Number.parseInt(cartas, 10) || 0) +
+    (Number.isNaN(canastraNum) ? 0 : canastraNum) +
+    (Number.isNaN(cartasNum) ? 0 : cartasNum) +
     (temCorte ? pontosCorteRegra : 0);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -120,10 +129,10 @@ export function RodadaModal({
       onClose={onClose}
       title={
         isEditing
-          ? `Editar Rodada ${numeroRodada} — ${time.nome}`
-          : `Rodada ${numeroRodada} — ${time.nome}`
+          ? `Editar Rodada ${numeroRodada} — ${teamLabel}`
+          : `Rodada ${numeroRodada} — ${teamLabel}`
       }
-      subtitle="Informe os pontos de canastras e cartas da rodada."
+      subtitle="Canastras em múltiplos de 100 e cartas em múltiplos de 10."
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {errorMsg && (
@@ -135,31 +144,63 @@ export function RodadaModal({
 
         <div>
           <label className="mb-1.5 block text-sm font-semibold text-white/90">
-            Pontos de Canastras
+            Pontos de Canastras{" "}
+            <span className="text-xs font-normal text-white/55">
+              (múltiplos de 100)
+            </span>
           </label>
           <input
             type="number"
             inputMode="numeric"
+            step={100}
             value={canastra}
-            onChange={(e) => setCanastra(e.target.value)}
+            onChange={(e) => {
+              setCanastra(e.target.value);
+              setErrorMsg(null);
+            }}
             placeholder="Ex: 500"
             autoFocus
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-lg font-bold text-white placeholder:text-white/30 focus:border-brand-action focus:outline-none"
+            className={`w-full rounded-xl border bg-black/50 px-4 py-3 text-lg font-bold text-white placeholder:text-white/30 focus:outline-none ${
+              canastraInvalida
+                ? "border-brand-red focus:border-brand-red"
+                : "border-white/15 focus:border-brand-action"
+            }`}
           />
+          {canastraInvalida && (
+            <p className="mt-1 text-xs font-medium text-red-300">
+              Informe um múltiplo de 100 (ex.: 0, 100, 200, 500).
+            </p>
+          )}
         </div>
 
         <div>
           <label className="mb-1.5 block text-sm font-semibold text-white/90">
-            Pontos de Cartas
+            Pontos de Cartas{" "}
+            <span className="text-xs font-normal text-white/55">
+              (múltiplos de 10)
+            </span>
           </label>
           <input
             type="number"
             inputMode="numeric"
+            step={10}
             value={cartas}
-            onChange={(e) => setCartas(e.target.value)}
+            onChange={(e) => {
+              setCartas(e.target.value);
+              setErrorMsg(null);
+            }}
             placeholder="Ex: 320 (aceita negativo se necessário)"
-            className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 text-lg font-bold text-white placeholder:text-white/30 focus:border-brand-action focus:outline-none"
+            className={`w-full rounded-xl border bg-black/50 px-4 py-3 text-lg font-bold text-white placeholder:text-white/30 focus:outline-none ${
+              cartasInvalida
+                ? "border-brand-red focus:border-brand-red"
+                : "border-white/15 focus:border-brand-action"
+            }`}
           />
+          {cartasInvalida && (
+            <p className="mt-1 text-xs font-medium text-red-300">
+              Informe um múltiplo de 10 (ex.: 0, 10, 150, -50).
+            </p>
+          )}
         </div>
 
         {/* Toggle de Corte */}
@@ -235,7 +276,12 @@ export function RodadaModal({
           </button>
           <button
             type="submit"
-            disabled={saving || (temCorte && !corteJogadorId)}
+            disabled={
+              saving ||
+              canastraInvalida ||
+              cartasInvalida ||
+              (temCorte && !corteJogadorId)
+            }
             className="flex-1 rounded-xl bg-brand-red py-3 text-sm font-bold text-white shadow-lg transition hover:bg-brand-red-dark disabled:cursor-not-allowed disabled:opacity-45"
           >
             {saving

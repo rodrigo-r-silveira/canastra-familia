@@ -36,12 +36,20 @@ export const rodadaInputSchema = z.object({
     .number()
     .int("Informe um número inteiro.")
     .min(-5000, "Valor muito baixo.")
-    .max(50000, "Valor muito alto."),
+    .max(50000, "Valor muito alto.")
+    .refine(
+      (v) => v % 100 === 0,
+      "Os pontos de canastras devem ser múltiplos de 100."
+    ),
   pontos_cartas: z.coerce
     .number()
     .int("Informe um número inteiro.")
     .min(-5000, "Valor muito baixo.")
-    .max(50000, "Valor muito alto."),
+    .max(50000, "Valor muito alto.")
+    .refine(
+      (v) => v % 10 === 0,
+      "Os pontos de cartas devem ser múltiplos de 10."
+    ),
   pontos_corte: z.coerce.number().int().min(0).nullable().optional(),
   corte_jogador_id: z.string().uuid().nullable().optional(),
 });

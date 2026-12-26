@@ -11,6 +11,7 @@ import {
   loadPartidasEdicao,
   loadPartidasGranularesPublicas,
 } from "@/lib/supabase/hallDaFamaQueries";
+import { formatTeamPlayers } from "@/lib/utils/format";
 
 export const dynamic = "force-dynamic";
 
@@ -84,7 +85,9 @@ export default async function PublicCampeonatoPage({
           .order("nome", { ascending: true }),
         supabase
           .from("partidas")
-          .select("id, view_key, times_partida(numero_time, nome)")
+          .select(
+            "id, view_key, times_partida(numero_time, nome, time_jogadores(jogadores(nome)))"
+          )
           .eq("campeonato_id", id)
           .eq("status", "EM_ANDAMENTO")
           .order("iniciada_em", { ascending: false }),
@@ -101,16 +104,32 @@ export default async function PublicCampeonatoPage({
       (aoVivoData ?? []) as unknown as {
         id: string;
         view_key: string;
-        times_partida: { numero_time: number; nome: string }[];
+        times_partida: {
+          numero_time: number;
+          nome: string;
+          time_jogadores?: { jogadores: { nome: string } | null }[];
+        }[];
       }[]
-    ).map((m) => ({
-      id: m.id,
-      view_key: m.view_key,
-      time1Nome:
-        m.times_partida.find((t) => t.numero_time === 1)?.nome ?? "Equipe 1",
-      time2Nome:
-        m.times_partida.find((t) => t.numero_time === 2)?.nome ?? "Equipe 2",
-    }));
+    ).map((m) => {
+      const t1 = m.times_partida.find((t) => t.numero_time === 1);
+      const t2 = m.times_partida.find((t) => t.numero_time === 2);
+      return {
+        id: m.id,
+        view_key: m.view_key,
+        time1Nome: formatTeamPlayers(
+          (t1?.time_jogadores ?? [])
+            .map((tj) => tj.jogadores)
+            .filter((j): j is { nome: string } => j !== null),
+          t1?.nome ?? "Equipe 1"
+        ),
+        time2Nome: formatTeamPlayers(
+          (t2?.time_jogadores ?? [])
+            .map((tj) => tj.jogadores)
+            .filter((j): j is { nome: string } => j !== null),
+          t2?.nome ?? "Equipe 2"
+        ),
+      };
+    });
 
     return (
       <SuspenseBanner

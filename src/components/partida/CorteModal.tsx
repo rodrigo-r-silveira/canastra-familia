@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Scissors, AlertCircle } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import type { TimePartidaCompleto } from "@/types/domain";
+import { formatTeamPlayers } from "@/lib/utils/format";
 
 interface CorteModalProps {
   open: boolean;
@@ -115,9 +116,8 @@ export function CorteModal({
                       : "border-white/10 bg-black/35 text-white/75 hover:border-white/25"
                   }`}
                 >
-                  <div className="font-bold">{t.nome}</div>
-                  <div className="mt-0.5 truncate text-xs text-white/55">
-                    {t.jogadores.map((j) => j.nome).join(", ")}
+                  <div className="text-sm font-bold leading-snug">
+                    {formatTeamPlayers(t.jogadores, t.nome)}
                   </div>
                 </button>
               );

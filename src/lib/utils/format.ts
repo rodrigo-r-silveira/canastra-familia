@@ -114,3 +114,11 @@ export function formatSexo(sexo: string | null | undefined): string {
   return "Não informado";
 }
 
+export function formatTeamPlayers(
+  jogadores: ReadonlyArray<{ nome: string }> | null | undefined,
+  fallback = "Equipe"
+): string {
+  if (!jogadores || jogadores.length === 0) return fallback;
+  return jogadores.map((j) => j.nome).join(" · ");
+}
+

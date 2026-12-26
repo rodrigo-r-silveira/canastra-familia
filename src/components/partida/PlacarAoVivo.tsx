@@ -39,6 +39,7 @@ import {
   formatDuration,
   formatPoints,
   formatStopwatch,
+  formatTeamPlayers,
 } from "@/lib/utils/format";
 
 interface PlacarAoVivoProps {
@@ -176,6 +177,9 @@ export function PlacarAoVivo({
     );
   }
 
+  const time1Label = formatTeamPlayers(time1.jogadores, time1.nome);
+  const time2Label = formatTeamPlayers(time2.jogadores, time2.nome);
+
   function flash(type: "success" | "info" | "error", text: string) {
     setFeedback({ type, text });
     setTimeout(() => {
@@ -189,7 +193,7 @@ export function PlacarAoVivo({
       if (navigator.share) {
         await navigator.share({
           title: `Canastra Ao Vivo — ${partida.campeonato_nome}`,
-          text: `Acompanhe ao vivo: ${time1?.nome} vs ${time2?.nome}`,
+          text: `Acompanhe ao vivo: ${time1Label} vs ${time2Label}`,
           url,
         });
       } else {
@@ -546,7 +550,7 @@ export function PlacarAoVivo({
           canEdit={canEdit}
           proximaRodada={proxRodadaT1}
           aguardandoOutraEquipe={proxRodadaT1 > proxRodadaT2}
-          outraEquipeNome={time2.nome}
+          outraEquipeNome={time2Label}
           metaVitoria={metaVitoriaRegra}
           minVitoriaAntecipada={minVitoriaAntecipadaRegra}
           onAddRodada={() => {
@@ -581,7 +585,7 @@ export function PlacarAoVivo({
           canEdit={canEdit}
           proximaRodada={proxRodadaT2}
           aguardandoOutraEquipe={proxRodadaT2 > proxRodadaT1}
-          outraEquipeNome={time1.nome}
+          outraEquipeNome={time1Label}
           metaVitoria={metaVitoriaRegra}
           minVitoriaAntecipada={minVitoriaAntecipadaRegra}
           onAddRodada={() => {
@@ -670,10 +674,12 @@ export function PlacarAoVivo({
             <p className="text-sm text-white/80">
               Deseja encerrar a partida agora e declarar{" "}
               <strong className="text-amber-300">
-                {confirmEarlyWinTeam.nome}
+                {formatTeamPlayers(
+                  confirmEarlyWinTeam.jogadores,
+                  confirmEarlyWinTeam.nome
+                )}
               </strong>{" "}
-              ({confirmEarlyWinTeam.jogadores.map((j) => j.nome).join(", ")})
-              como vencedora com os pontos atuais?
+              como vencedores com os pontos atuais?
             </p>
             <div className="flex gap-2.5 pt-2">
               <button

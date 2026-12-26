@@ -28,7 +28,7 @@ import { ClassificacaoPartidasTab } from "@/components/campeonato/ClassificacaoP
 import { TriosQuimicaTab } from "@/components/campeonato/TriosQuimicaTab";
 import { RaioXPartidasTab } from "@/components/campeonato/RaioXPartidasTab";
 import { PlayerProfileModal } from "@/components/jogador/PlayerProfileModal";
-import { formatDateBR } from "@/lib/utils/format";
+import { formatDateBR, formatTeamPlayers } from "@/lib/utils/format";
 
 type EdicaoTab = "classificacao" | "trios" | "raiox";
 
@@ -197,14 +197,22 @@ export function EdicaoDashboardClient({
               {liveMatches.map((m) => {
                 const t1 = m.times.find((t) => t.numero_time === 1);
                 const t2 = m.times.find((t) => t.numero_time === 2);
+                const t1Label = formatTeamPlayers(
+                  t1?.jogadores,
+                  t1?.nome ?? "Equipe 1"
+                );
+                const t2Label = formatTeamPlayers(
+                  t2?.jogadores,
+                  t2?.nome ?? "Equipe 2"
+                );
                 return (
                   <Link
                     key={m.id}
                     href={`/partida/${m.view_key}`}
-                    className="flex items-center justify-between rounded-xl border border-brand-red/40 bg-black/45 px-4 py-3 text-xs transition hover:border-brand-red sm:text-sm"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-brand-red/40 bg-black/45 px-4 py-3 text-xs transition hover:border-brand-red sm:text-sm"
                   >
-                    <span className="truncate font-semibold text-white">
-                      {t1?.nome ?? "Eq 1"}{" "}
+                    <span className="min-w-0 font-semibold text-white">
+                      {t1Label}{" "}
                       <strong className="font-mono text-emerald-300">
                         {t1?.total_pontos ?? 0}
                       </strong>{" "}
@@ -212,7 +220,7 @@ export function EdicaoDashboardClient({
                       <strong className="font-mono text-emerald-300">
                         {t2?.total_pontos ?? 0}
                       </strong>{" "}
-                      {t2?.nome ?? "Eq 2"}
+                      {t2Label}
                     </span>
                     <span className="ml-2 shrink-0 text-xs font-bold text-brand-red">
                       Assistir →

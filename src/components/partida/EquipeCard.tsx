@@ -2,7 +2,7 @@
 
 import { Plus, Trophy, Scissors, Pencil } from "lucide-react";
 import type { RodadaPartida, TimePartidaCompleto } from "@/types/domain";
-import { formatPoints } from "@/lib/utils/format";
+import { formatPoints, formatTeamPlayers } from "@/lib/utils/format";
 
 interface EquipeCardProps {
   time: TimePartidaCompleto;
@@ -43,6 +43,7 @@ export function EquipeCard({
     time.numero_time === 1 ? "bg-brand-action" : "bg-brand-red";
 
   const jogadorById = new Map(time.jogadores.map((j) => [j.id, j.nome]));
+  const teamLabel = formatTeamPlayers(time.jogadores, time.nome);
 
   return (
     <div
@@ -51,9 +52,9 @@ export function EquipeCard({
     >
       {/* Cabeçalho da equipe */}
       <div className="text-center">
-        <div className="flex items-center justify-center gap-2">
-          <h2 className="text-2xl font-extrabold text-white sm:text-3xl">
-            {time.nome}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <h2 className="text-xl font-extrabold leading-snug text-white sm:text-2xl">
+            {teamLabel}
           </h2>
           {isWinner && (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-300">
@@ -61,10 +62,6 @@ export function EquipeCard({
             </span>
           )}
         </div>
-
-        <p className="mt-1.5 text-xs font-medium text-white/65 sm:text-sm">
-          {time.jogadores.map((j) => j.nome).join(" · ")}
-        </p>
 
         {/* Placar principal */}
         <div className="my-5">

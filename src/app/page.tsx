@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import type { OrigemDados, StatusCampeonato } from "@/types/domain";
-import { formatDateBR } from "@/lib/utils/format";
+import { formatDateBR, formatTeamPlayers } from "@/lib/utils/format";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +38,9 @@ interface PartidaAoVivoCard {
     numero_time: number;
     nome: string;
     total_pontos: number;
+    time_jogadores?: {
+      jogadores: { nome: string } | null;
+    }[];
   }[];
 }
 
@@ -79,7 +82,7 @@ export default async function HomePage() {
       supabase
         .from("partidas")
         .select(
-          "id, view_key, data_partida, campeonato_id, campeonatos(nome), times_partida(numero_time, nome, total_pontos)"
+          "id, view_key, data_partida, campeonato_id, campeonatos(nome), times_partida(numero_time, nome, total_pontos, time_jogadores(jogadores(nome)))"
         )
         .eq("status", "EM_ANDAMENTO")
         .order("iniciada_em", { ascending: false })
@@ -152,6 +155,18 @@ export default async function HomePage() {
             {aoVivo.map((p) => {
               const t1 = p.times_partida.find((t) => t.numero_time === 1);
               const t2 = p.times_partida.find((t) => t.numero_time === 2);
+              const t1Label = formatTeamPlayers(
+                (t1?.time_jogadores ?? [])
+                  .map((tj) => tj.jogadores)
+                  .filter((j): j is { nome: string } => j !== null),
+                t1?.nome ?? "Equipe 1"
+              );
+              const t2Label = formatTeamPlayers(
+                (t2?.time_jogadores ?? [])
+                  .map((tj) => tj.jogadores)
+                  .filter((j): j is { nome: string } => j !== null),
+                t2?.nome ?? "Equipe 2"
+              );
               return (
                 <Link
                   key={p.id}
@@ -167,16 +182,22 @@ export default async function HomePage() {
 
                   <div className="grid grid-cols-2 items-center gap-3 rounded-xl bg-black/40 p-3 text-center">
                     <div>
-                      <p className="truncate text-xs text-white/65">
-                        {t1?.nome ?? "Equipe 1"}
+                      <p
+                        className="line-clamp-2 text-xs font-medium text-white/80"
+                        title={t1Label}
+                      >
+                        {t1Label}
                       </p>
                       <p className="mt-1 text-2xl font-extrabold text-white">
                         {t1?.total_pontos ?? 0}
                       </p>
                     </div>
-                    <div className="border-l border-white/10">
-                      <p className="truncate text-xs text-white/65">
-                        {t2?.nome ?? "Equipe 2"}
+                    <div className="border-l border-white/10 pl-2">
+                      <p
+                        className="line-clamp-2 text-xs font-medium text-white/80"
+                        title={t2Label}
+                      >
+                        {t2Label}
                       </p>
                       <p className="mt-1 text-2xl font-extrabold text-white">
                         {t2?.total_pontos ?? 0}

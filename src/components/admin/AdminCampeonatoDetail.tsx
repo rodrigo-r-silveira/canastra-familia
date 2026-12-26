@@ -34,6 +34,7 @@ import {
   formatDuration,
   formatPercent,
   formatPoints,
+  formatTeamPlayers,
   isCampeonatoEmSuspenseLocal,
 } from "@/lib/utils/format";
 import { RankingTable } from "@/components/ranking/RankingTable";
@@ -46,7 +47,12 @@ interface PartidaAdminItem {
   data_partida: string;
   duracao_segundos: number | null;
   time_vencedor_numero: number | null;
-  times_partida: { numero_time: number; nome: string; total_pontos: number }[];
+  times_partida: {
+    numero_time: number;
+    nome: string;
+    total_pontos: number;
+    time_jogadores?: { jogadores: { nome: string } | null }[];
+  }[];
 }
 
 interface AdminCampeonatoDetailProps {
@@ -878,11 +884,23 @@ export function AdminCampeonatoDetail({
             {partidas.map((p) => {
               const t1 = p.times_partida.find((t) => t.numero_time === 1);
               const t2 = p.times_partida.find((t) => t.numero_time === 2);
+              const t1Label = formatTeamPlayers(
+                (t1?.time_jogadores ?? [])
+                  .map((tj) => tj.jogadores)
+                  .filter((j): j is { nome: string } => j !== null),
+                t1?.nome ?? "Equipe 1"
+              );
+              const t2Label = formatTeamPlayers(
+                (t2?.time_jogadores ?? [])
+                  .map((tj) => tj.jogadores)
+                  .filter((j): j is { nome: string } => j !== null),
+                t2?.nome ?? "Equipe 2"
+              );
               return (
                 <Link
                   key={p.id}
                   href={`/partida/${p.view_key}`}
-                  className="flex items-center justify-between rounded-xl border border-white/10 bg-black/40 p-3.5 transition hover:border-white/30"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/40 p-3.5 transition hover:border-white/30"
                 >
                   <div>
                     <div className="flex items-center gap-2 text-xs">
@@ -904,11 +922,11 @@ export function AdminCampeonatoDetail({
                       </span>
                     </div>
                     <p className="mt-1 text-sm font-bold text-white">
-                      {t1?.nome ?? "Eq 1"} ({t1?.total_pontos ?? 0}) × (
-                      {t2?.total_pontos ?? 0}) {t2?.nome ?? "Eq 2"}
+                      {t1Label} ({t1?.total_pontos ?? 0}) × (
+                      {t2?.total_pontos ?? 0}) {t2Label}
                     </p>
                   </div>
-                  <ExternalLink className="h-4 w-4 text-white/50" />
+                  <ExternalLink className="h-4 w-4 shrink-0 text-white/50" />
                 </Link>
               );
             })}

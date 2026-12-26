@@ -4,7 +4,11 @@ import Link from "next/link";
 import { Trophy, Award, Home, Clock } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import type { PartidaCompleta } from "@/types/domain";
-import { formatDuration, formatPoints } from "@/lib/utils/format";
+import {
+  formatDuration,
+  formatPoints,
+  formatTeamPlayers,
+} from "@/lib/utils/format";
 
 interface VitoriaModalProps {
   open: boolean;
@@ -21,6 +25,11 @@ export function VitoriaModal({ open, onClose, partida }: VitoriaModalProps) {
   );
 
   if (!vencedora) return null;
+
+  const vencedoraLabel = formatTeamPlayers(vencedora.jogadores, vencedora.nome);
+  const perdedoraLabel = perdedora
+    ? formatTeamPlayers(perdedora.jogadores, perdedora.nome)
+    : "";
 
   return (
     <Modal
@@ -40,12 +49,12 @@ export function VitoriaModal({ open, onClose, partida }: VitoriaModalProps) {
             : `Meta de ${formatPoints(partida.regra_meta_vitoria ?? 10000)} Pontos Atingida`}
         </p>
 
-        <h3 className="mt-2 text-2xl font-extrabold text-white">
-          Parabéns à {vencedora.nome}!
+        <h3 className="mt-2 text-xl font-extrabold leading-snug text-white sm:text-2xl">
+          Parabéns!
         </h3>
 
-        <p className="mt-2 text-sm font-medium text-emerald-300">
-          {vencedora.jogadores.map((j) => j.nome).join(" · ")}
+        <p className="mt-1.5 text-base font-bold text-emerald-300">
+          {vencedoraLabel}
         </p>
 
         {partida.duracao_segundos !== null &&
@@ -58,14 +67,16 @@ export function VitoriaModal({ open, onClose, partida }: VitoriaModalProps) {
 
         <div className="mt-5 grid grid-cols-2 gap-3 rounded-2xl border border-white/10 bg-black/45 p-4">
           <div>
-            <p className="text-xs text-white/60">{vencedora.nome}</p>
+            <p className="text-xs font-medium text-white/75">{vencedoraLabel}</p>
             <p className="mt-1 text-2xl font-extrabold text-amber-300">
               {formatPoints(vencedora.total_pontos)}
             </p>
           </div>
           {perdedora && (
-            <div className="border-l border-white/10">
-              <p className="text-xs text-white/60">{perdedora.nome}</p>
+            <div className="border-l border-white/10 pl-2">
+              <p className="text-xs font-medium text-white/75">
+                {perdedoraLabel}
+              </p>
               <p className="mt-1 text-2xl font-bold text-white/80">
                 {formatPoints(perdedora.total_pontos)}
               </p>
