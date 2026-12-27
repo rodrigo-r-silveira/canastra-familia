@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 const TABLES = [
   "campeonatos",
@@ -43,24 +42,39 @@ function toCsv(rows: Record<string, unknown>[]): string {
 }
 
 async function fetchAllRows(
-  supabase: SupabaseClient,
+  supabaseUrl: string,
+  apiKey: string,
   table: TableName
 ): Promise<{ rows: Record<string, unknown>[]; error?: string }> {
   const PAGE_SIZE = 1000;
   const allRows: Record<string, unknown>[] = [];
+  const baseUrl = supabaseUrl.replace(/\/$/, "");
   let from = 0;
 
   while (true) {
-    const { data, error } = await supabase
-      .from(table)
-      .select("*")
-      .range(from, from + PAGE_SIZE - 1);
+    const to = from + PAGE_SIZE - 1;
+    const res = await fetch(`${baseUrl}/rest/v1/${table}?select=*`, {
+      headers: {
+        apikey: apiKey,
+        Authorization: `Bearer ${apiKey}`,
+        Accept: "application/json",
+        Range: `${from}-${to}`,
+        "Range-Unit": "items",
+      },
+    });
 
-    if (error) {
-      return { rows: allRows, error: error.message };
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const errBody = (await res.json()) as { message?: string; hint?: string };
+        if (errBody?.message) msg = errBody.message;
+      } catch {
+        // mantém código HTTP
+      }
+      return { rows: allRows, error: msg };
     }
 
-    const batch = (data ?? []) as Record<string, unknown>[];
+    const batch = (await res.json()) as Record<string, unknown>[];
     allRows.push(...batch);
 
     if (batch.length < PAGE_SIZE) {
@@ -73,11 +87,17 @@ async function fetchAllRows(
 }
 
 async function main() {
-  const supabaseUrl =
-    process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const anonKey =
-    process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl = (
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    ""
+  ).trim();
+  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  const anonKey = (
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    ""
+  ).trim();
   const apiKey = serviceRoleKey || anonKey;
 
   if (!supabaseUrl || !apiKey) {
@@ -93,10 +113,6 @@ async function main() {
       "⚠️  Aviso: SUPABASE_SERVICE_ROLE_KEY não definida. Usando chave pública (anon) — tabelas privadas como audit_logs/admins/perfis podem vir vazias devido ao RLS."
     );
   }
-
-  const supabase = createClient(supabaseUrl, apiKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 
   const dateStamp = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/Sao_Paulo",
@@ -121,8 +137,10 @@ async function main() {
     `--------------------------------------------------`,
   ];
 
+  let errosCriticos = 0;
+
   for (const table of TABLES) {
-    const { rows, error } = await fetchAllRows(supabase, table);
+    const { rows, error } = await fetchAllRows(supabaseUrl, apiKey, table);
     fullBackup[table] = rows;
 
     fs.writeFileSync(
@@ -131,6 +149,10 @@ async function main() {
       "utf8"
     );
     fs.writeFileSync(path.join(outDir, `${table}.csv`), toCsv(rows), "utf8");
+
+    if (error && usingServiceRole) {
+      errosCriticos += 1;
+    }
 
     const status = error ? `ERRO (${error})` : `${rows.length} registros`;
     resumoLines.push(`${table.padEnd(26)} : ${status}`);
@@ -149,6 +171,13 @@ async function main() {
 
   console.log(`\n✅ Backup concluído em: ${outDir}\n`);
   console.log(resumoLines.join("\n"));
+
+  if (errosCriticos > 0) {
+    console.error(
+      `\n❌ ${errosCriticos} tabela(s) falharam com a chave service_role. Verifique se a chave configurada em SUPABASE_SERVICE_ROLE_KEY está correta.`
+    );
+    process.exit(1);
+  }
 }
 
 main().catch((err) => {

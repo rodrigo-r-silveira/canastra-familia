@@ -1,11 +1,6 @@
 # =============================================================================
 # Workflow de Backup Automático — Canastra da Família Silveira
 # =============================================================================
-# IMPORTANTE (Privacidade):
-# Este workflow faz commit dos arquivos de backup (com datas de nascimento e
-# logs de auditoria). Use-o em um REPOSITÓRIO PRIVADO no GitHub (ou configure
-# este repositório como Privado) para proteger os dados da família.
-#
 # Secrets necessários no GitHub (Settings -> Secrets and variables -> Actions):
 #   - SUPABASE_URL              (ex.: https://cnayhpksxsutoifvjyde.supabase.co)
 #   - SUPABASE_SERVICE_ROLE_KEY (chave service_role / secret do Supabase)
@@ -28,15 +23,12 @@ jobs:
 
     steps:
       - name: Checkout do repositório
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Configurar Bun
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
-
-      - name: Instalar dependências
-        run: bun install --frozen-lockfile
 
       - name: Executar backup das tabelas do Supabase
         env:
@@ -45,7 +37,7 @@ jobs:
         run: bun run backup
 
       - name: Salvar artefato do backup no GitHub Actions (retenção 90 dias)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: backup-canastra-${{ github.run_number }}
           path: backups/
@@ -59,4 +51,3 @@ jobs:
           git add -f backups/
           git diff --cached --quiet || git commit -m "chore(backup): snapshot automatico $(date -u +'%Y-%m-%d')"
           git push
-
