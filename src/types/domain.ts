@@ -40,6 +40,7 @@ export interface ConfiguracoesPartida {
   pontos_corte: number;
   pontos_meta_vitoria: number;
   pontos_min_vitoria_antecipada: number;
+  pontuacao_fim_campeonato: number[];
   atualizado_em: string;
 }
 
@@ -56,6 +57,10 @@ export interface CampeonatoRow {
   modo_elegibilidade: ModoElegibilidade;
   suspense_mode: boolean;
   suspense_mode_data_agendada: string | null;
+  regra_pontos_corte?: number | null;
+  regra_meta_vitoria?: number | null;
+  regra_min_vitoria_antecipada?: number | null;
+  pontuacao_fim_campeonato?: number[] | null;
   origem: OrigemDados;
   criado_em: string;
   atualizado_em: string;
@@ -88,6 +93,23 @@ export interface PartidaResumo {
   regra_min_vitoria_antecipada: number;
   view_key: string;
   marker_version: number;
+  comentario_admin?: string | null;
+}
+
+export type EtapaRodada = "CANASTRAS" | "CARTAS";
+
+export interface AuditLogRow {
+  id: string;
+  tipo_mudanca: "EDICAO" | "EXCLUSAO";
+  tabela_origem: string;
+  registro_id: string | null;
+  resumo: string;
+  dados_anteriores: Record<string, unknown> | null;
+  dados_novos: Record<string, unknown> | null;
+  usuario_id: string | null;
+  usuario_email: string;
+  ip_origem: string | null;
+  criado_em: string;
 }
 
 export interface JogadorSimplificado {
@@ -103,7 +125,10 @@ export interface RodadaPartida {
   pontos_cartas: number;
   pontos_corte: number;
   corte_jogador_id: string | null;
+  corte_jogador_nome?: string | null;
   pontuacao_lancada: boolean;
+  canastra_lancada?: boolean;
+  cartas_lancadas?: boolean;
   total_rodada: number;
 }
 

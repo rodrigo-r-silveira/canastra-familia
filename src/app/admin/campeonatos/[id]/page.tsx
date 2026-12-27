@@ -36,7 +36,7 @@ export default async function AdminCampeonatoPage({ params }: PageProps) {
     supabase
       .from("partidas")
       .select(
-        "id, view_key, status, data_partida, duracao_segundos, time_vencedor_numero, times_partida(numero_time, nome, total_pontos, time_jogadores(jogadores(nome)))"
+        "id, view_key, status, data_partida, duracao_segundos, time_vencedor_numero, comentario_admin, times_partida(numero_time, nome, total_pontos, time_jogadores(jogadores(nome)))"
       )
       .eq("campeonato_id", id)
       .order("iniciada_em", { ascending: false }),
@@ -90,6 +90,7 @@ export default async function AdminCampeonatoPage({ params }: PageProps) {
             data_partida: string;
             duracao_segundos: number | null;
             time_vencedor_numero: number | null;
+            comentario_admin: string | null;
             times_partida: {
               numero_time: number;
               nome: string;

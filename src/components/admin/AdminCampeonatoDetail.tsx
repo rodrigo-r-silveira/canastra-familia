@@ -47,6 +47,7 @@ interface PartidaAdminItem {
   data_partida: string;
   duracao_segundos: number | null;
   time_vencedor_numero: number | null;
+  comentario_admin?: string | null;
   times_partida: {
     numero_time: number;
     nome: string;
@@ -925,6 +926,11 @@ export function AdminCampeonatoDetail({
                       {t1Label} ({t1?.total_pontos ?? 0}) × (
                       {t2?.total_pontos ?? 0}) {t2Label}
                     </p>
+                    {p.comentario_admin && (
+                      <p className="mt-1 line-clamp-1 text-xs italic text-sky-300/85">
+                        💬 {p.comentario_admin}
+                      </p>
+                    )}
                   </div>
                   <ExternalLink className="h-4 w-4 shrink-0 text-white/50" />
                 </Link>

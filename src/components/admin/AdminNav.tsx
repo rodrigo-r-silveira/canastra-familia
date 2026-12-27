@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   UserCog,
+  FileClock,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { PortalRole, PortalUser } from "@/types/domain";
@@ -56,6 +57,12 @@ export function AdminNav({ user }: AdminNavProps) {
             icon: Upload,
             exact: false,
           },
+          {
+            href: "/admin/configuracoes",
+            label: "Parâmetros",
+            icon: SlidersHorizontal,
+            exact: false,
+          },
         ]
       : []),
     ...(user.isAdminGeral
@@ -73,9 +80,9 @@ export function AdminNav({ user }: AdminNavProps) {
             exact: false,
           },
           {
-            href: "/admin/configuracoes",
-            label: "Parâmetros",
-            icon: SlidersHorizontal,
+            href: "/admin/auditoria",
+            label: "Auditoria",
+            icon: FileClock,
             exact: false,
           },
         ]

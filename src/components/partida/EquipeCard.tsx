@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Trophy, Scissors, Pencil } from "lucide-react";
+import { Trophy, Scissors, Pencil } from "lucide-react";
 import type { RodadaPartida, TimePartidaCompleto } from "@/types/domain";
 import { formatPoints, formatTeamPlayers } from "@/lib/utils/format";
 
@@ -9,12 +9,8 @@ interface EquipeCardProps {
   isWinner: boolean;
   isMatchLive: boolean;
   canEdit: boolean;
-  proximaRodada: number;
-  aguardandoOutraEquipe: boolean;
-  outraEquipeNome: string;
   metaVitoria: number;
   minVitoriaAntecipada: number;
-  onAddRodada: () => void;
   onEditRodada: (rodada: RodadaPartida) => void;
   onDeclareEarlyWinner: () => void;
 }
@@ -24,12 +20,8 @@ export function EquipeCard({
   isWinner,
   isMatchLive,
   canEdit,
-  proximaRodada,
-  aguardandoOutraEquipe,
-  outraEquipeNome,
   metaVitoria,
   minVitoriaAntecipada,
-  onAddRodada,
   onEditRodada,
   onDeclareEarlyWinner,
 }: EquipeCardProps) {
@@ -47,8 +39,9 @@ export function EquipeCard({
 
   return (
     <div
-      className={`flex flex-col rounded-3xl border-2 bg-brand-dark/95 p-5 shadow-felt transition sm:p-6 ${isWinner ? "border-amber-400 ring-2 ring-amber-400/30" : accentBorder
-        }`}
+      className={`flex flex-col rounded-3xl border-2 bg-brand-dark/95 p-5 shadow-felt transition sm:p-6 ${
+        isWinner ? "border-amber-400 ring-2 ring-amber-400/30" : accentBorder
+      }`}
     >
       {/* Cabeçalho da equipe */}
       <div className="text-center">
@@ -71,8 +64,9 @@ export function EquipeCard({
           <div className="mx-auto mt-3 max-w-xs">
             <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${isWinner ? "bg-amber-400" : accentBar
-                  }`}
+                className={`h-full rounded-full transition-all duration-500 ${
+                  isWinner ? "bg-amber-400" : accentBar
+                }`}
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -82,32 +76,16 @@ export function EquipeCard({
           </div>
         </div>
 
-        {/* Botões de ação (somente Marcador ou Admin) */}
-        {canEdit && isMatchLive && (
-          <div className="space-y-2.5">
-            <button
-              type="button"
-              disabled={aguardandoOutraEquipe}
-              onClick={onAddRodada}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-action px-4 py-3 text-sm font-bold text-black shadow-lg transition hover:bg-emerald-400 active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-white/15 disabled:text-white/50 disabled:shadow-none"
-            >
-              <Plus className="h-5 w-5" />
-              {aguardandoOutraEquipe
-                ? `Aguardando pontuação de ${outraEquipeNome}`
-                : `Inserir Pontuação (Rodada ${proximaRodada})`}
-            </button>
-
-            {time.total_pontos > minVitoriaAntecipada && (
-              <button
-                type="button"
-                onClick={onDeclareEarlyWinner}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25"
-              >
-                <Trophy className="h-4 w-4" />
-                Marcar como Vencedor (Vitória Antecipada)
-              </button>
-            )}
-          </div>
+        {/* Vitória antecipada (somente Marcador ou Admin) */}
+        {canEdit && isMatchLive && time.total_pontos > minVitoriaAntecipada && (
+          <button
+            type="button"
+            onClick={onDeclareEarlyWinner}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-amber-400/50 bg-amber-500/15 px-4 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-500/25"
+          >
+            <Trophy className="h-4 w-4" />
+            Marcar como Vencedor (Vitória Antecipada)
+          </button>
         )}
       </div>
 
@@ -129,26 +107,37 @@ export function EquipeCard({
         ) : (
           <ul className="max-h-72 space-y-2 overflow-y-auto pr-1">
             {time.rodadas.map((r) => {
-              const corteNome = r.corte_jogador_id
-                ? jogadorById.get(r.corte_jogador_id)
-                : null;
+              const corteNome =
+                r.corte_jogador_nome ??
+                (r.corte_jogador_id
+                  ? jogadorById.get(r.corte_jogador_id) ?? null
+                  : null);
+              const canastraDone = r.canastra_lancada ?? r.pontuacao_lancada;
+              const cartasDone = r.cartas_lancadas ?? r.pontuacao_lancada;
+
               return (
                 <li
                   key={r.id}
                   onClick={() => {
                     if (canEdit) onEditRodada(r);
                   }}
-                  className={`rounded-xl border border-white/10 bg-black/40 p-3 text-left transition ${canEdit
+                  className={`rounded-xl border border-white/10 bg-black/40 p-3 text-left transition ${
+                    canEdit
                       ? "cursor-pointer hover:border-white/30 hover:bg-black/60"
                       : ""
-                    }`}
+                  }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-sm font-bold text-white">
                         Rodada {r.numero_rodada}
                       </span>
-                      {!r.pontuacao_lancada && (
+                      {canastraDone && !cartasDone && (
+                        <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
+                          Aguardando cartas
+                        </span>
+                      )}
+                      {!canastraDone && !cartasDone && (
                         <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">
                           Aguardando pts
                         </span>
@@ -172,8 +161,9 @@ export function EquipeCard({
                   </div>
 
                   <p className="mt-1 text-xs text-white/55">
-                    Canastras: {formatPoints(r.pontos_canastra)} · Cartas:{" "}
-                    {formatPoints(r.pontos_cartas)}
+                    Canastras:{" "}
+                    {canastraDone ? formatPoints(r.pontos_canastra) : "—"} ·
+                    Cartas: {cartasDone ? formatPoints(r.pontos_cartas) : "—"}
                     {r.pontos_corte > 0 ? ` · Corte: ${r.pontos_corte}` : ""}
                   </p>
                 </li>
@@ -185,4 +175,3 @@ export function EquipeCard({
     </div>
   );
 }
-

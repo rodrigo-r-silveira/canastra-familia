@@ -35,8 +35,8 @@ export function RodadaModal({
   pontosCorteRegra,
   onSave,
 }: RodadaModalProps) {
-  const [canastra, setCanastra] = useState("0");
-  const [cartas, setCartas] = useState("0");
+  const [canastra, setCanastra] = useState("");
+  const [cartas, setCartas] = useState("");
   const [temCorte, setTemCorte] = useState(false);
   const [corteJogadorId, setCorteJogadorId] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -45,15 +45,13 @@ export function RodadaModal({
   useEffect(() => {
     if (!open) return;
     setErrorMsg(null);
-    if (rodadaExistente && rodadaExistente.pontuacao_lancada) {
-      setCanastra(String(rodadaExistente.pontos_canastra));
-      setCartas(String(rodadaExistente.pontos_cartas));
-      setTemCorte(rodadaExistente.pontos_corte > 0);
-      setCorteJogadorId(rodadaExistente.corte_jogador_id ?? "");
-    } else if (rodadaExistente) {
-      // Rodada só tinha corte registrado
-      setCanastra("");
-      setCartas("");
+    if (rodadaExistente) {
+      const hasCanastra =
+        rodadaExistente.canastra_lancada ?? rodadaExistente.pontuacao_lancada;
+      const hasCartas =
+        rodadaExistente.cartas_lancadas ?? rodadaExistente.pontuacao_lancada;
+      setCanastra(hasCanastra ? String(rodadaExistente.pontos_canastra) : "");
+      setCartas(hasCartas ? String(rodadaExistente.pontos_cartas) : "");
       setTemCorte(rodadaExistente.pontos_corte > 0);
       setCorteJogadorId(rodadaExistente.corte_jogador_id ?? "");
     } else {
@@ -252,6 +250,14 @@ export function RodadaModal({
                     {j.nome}
                   </option>
                 ))}
+                {rodadaExistente?.corte_jogador_id &&
+                  !time.jogadores.some(
+                    (j) => j.id === rodadaExistente.corte_jogador_id
+                  ) && (
+                    <option value={rodadaExistente.corte_jogador_id}>
+                      {rodadaExistente.corte_jogador_nome ?? "Jogador externo"} (Outro)
+                    </option>
+                  )}
               </select>
             </div>
           )}

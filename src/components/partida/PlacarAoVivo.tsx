@@ -15,9 +15,14 @@ import {
   Trophy,
   ArrowLeft,
   Clock,
+  Layers,
+  Spade,
+  MessageSquareLock,
+  Save,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type {
+  EtapaRodada,
   JogadorSimplificado,
   PartidaCompleta,
   RegistrarRodadaResult,
@@ -29,6 +34,7 @@ import type {
 import { usePartidaRealtime } from "@/hooks/usePartidaRealtime";
 import { EquipeCard } from "@/components/partida/EquipeCard";
 import { RodadaModal } from "@/components/partida/RodadaModal";
+import { RodadaEtapaModal } from "@/components/partida/RodadaEtapaModal";
 import { CorteModal } from "@/components/partida/CorteModal";
 import { EditarJogadoresModal } from "@/components/partida/EditarJogadoresModal";
 import { ChavesTransferenciaModal } from "@/components/partida/ChavesTransferenciaModal";
@@ -78,6 +84,7 @@ export function PlacarAoVivo({
     rodadaExistente: RodadaPartida | null;
   }>({ open: false, time: null, numeroRodada: 1, rodadaExistente: null });
 
+  const [etapaModalOpen, setEtapaModalOpen] = useState(false);
   const [corteOpen, setCorteOpen] = useState(false);
   const [editarTimesOpen, setEditarTimesOpen] = useState(false);
   const [chavesOpen, setChavesOpen] = useState(Boolean(initialTransferCode));
@@ -86,6 +93,10 @@ export function PlacarAoVivo({
   );
   const [confirmEarlyWinTeam, setConfirmEarlyWinTeam] =
     useState<TimePartidaCompleto | null>(null);
+  const [comentarioDraft, setComentarioDraft] = useState(
+    initialPartida.comentario_admin ?? ""
+  );
+  const [savingComentario, setSavingComentario] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "success" | "info" | "error";
     text: string;
@@ -137,27 +148,54 @@ export function PlacarAoVivo({
     }
   }, [partida.status]);
 
+  // Sincroniza rascunho de comentário quando chegar atualização do banco
+  useEffect(() => {
+    setComentarioDraft(partida.comentario_admin ?? "");
+  }, [partida.comentario_admin]);
+
   const time1 = partida.times.find((t) => t.numero_time === 1);
   const time2 = partida.times.find((t) => t.numero_time === 2);
 
-  // Calcula próxima rodada pendente de cada time (considerando rodadas onde só houve corte)
-  const proxRodadaT1 = useMemo(() => {
-    if (!time1) return 1;
-    const pendente = time1.rodadas.find((r) => !r.pontuacao_lancada);
-    if (pendente) return pendente.numero_rodada;
-    const max = time1.rodadas.reduce((acc, r) => Math.max(acc, r.numero_rodada), 0);
-    return max + 1;
-  }, [time1]);
+  // Calcula rodada e etapa atual (2 tempos: CANASTRAS -> CARTAS para ambas as equipes)
+  const rodadaEtapaAtual = useMemo<{
+    numeroRodada: number;
+    etapa: EtapaRodada;
+  }>(() => {
+    if (!time1 || !time2) {
+      return { numeroRodada: 1, etapa: "CANASTRAS" };
+    }
 
-  const proxRodadaT2 = useMemo(() => {
-    if (!time2) return 1;
-    const pendente = time2.rodadas.find((r) => !r.pontuacao_lancada);
-    if (pendente) return pendente.numero_rodada;
-    const max = time2.rodadas.reduce((acc, r) => Math.max(acc, r.numero_rodada), 0);
-    return max + 1;
-  }, [time2]);
+    const r1ByNum = new Map(time1.rodadas.map((r) => [r.numero_rodada, r]));
+    const r2ByNum = new Map(time2.rodadas.map((r) => [r.numero_rodada, r]));
+    const maxNum = Math.max(
+      0,
+      ...time1.rodadas.map((r) => r.numero_rodada),
+      ...time2.rodadas.map((r) => r.numero_rodada)
+    );
 
-  const rodadaAtualCorte = Math.max(1, Math.min(proxRodadaT1, proxRodadaT2));
+    for (let n = 1; n <= maxNum; n++) {
+      const a = r1ByNum.get(n);
+      const b = r2ByNum.get(n);
+      const aCartas = Boolean(a && (a.cartas_lancadas ?? a.pontuacao_lancada));
+      const bCartas = Boolean(b && (b.cartas_lancadas ?? b.pontuacao_lancada));
+      if (!aCartas || !bCartas) {
+        const aCanastra = Boolean(
+          a && (a.canastra_lancada ?? a.pontuacao_lancada)
+        );
+        const bCanastra = Boolean(
+          b && (b.canastra_lancada ?? b.pontuacao_lancada)
+        );
+        return {
+          numeroRodada: n,
+          etapa: aCanastra && bCanastra ? "CARTAS" : "CANASTRAS",
+        };
+      }
+    }
+
+    return { numeroRodada: maxNum + 1, etapa: "CANASTRAS" };
+  }, [time1, time2]);
+
+  const rodadaAtualCorte = rodadaEtapaAtual.numeroRodada;
 
   // Verifica se o outro time já tem corte na rodada que está sendo aberta no RodadaModal
   const corteUsadoNoOutroTime = useMemo(() => {
@@ -246,6 +284,78 @@ export function PlacarAoVivo({
       );
     } else {
       flash("success", `Rodada ${payload.numero_rodada} salva com sucesso.`);
+    }
+  }
+
+  async function handleSaveEtapa(payload: {
+    numero_rodada: number;
+    etapa: EtapaRodada;
+    valor_time1: number;
+    valor_time2: number;
+  }) {
+    const supabase = createClient();
+    const { data, error } = await supabase.rpc("registrar_etapa_rodada", {
+      p_view_key: partida.view_key,
+      p_marker_key: markerSession?.marker_key ?? "",
+      p_numero_rodada: payload.numero_rodada,
+      p_etapa: payload.etapa,
+      p_valor_time1: payload.valor_time1,
+      p_valor_time2: payload.valor_time2,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    const res = data as RegistrarRodadaResult;
+    await refreshPartida();
+    void notifySpectators();
+
+    if (payload.etapa === "CANASTRAS") {
+      flash(
+        "success",
+        `Canastras da Rodada ${payload.numero_rodada} salvas! Agora lance os pontos de cartas para fechar a rodada.`
+      );
+    } else if (res.empate_acima_10000) {
+      flash(
+        "info",
+        `Empate acima de ${formatPoints(metaVitoriaRegra)} pontos! Joguem uma rodada de desempate.`
+      );
+    } else if (res.partida_finalizada) {
+      flash(
+        "success",
+        `Meta de ${formatPoints(metaVitoriaRegra)} pontos atingida! Partida encerrada.`
+      );
+    } else {
+      flash(
+        "success",
+        `Cartas da Rodada ${payload.numero_rodada} salvas! Rodada concluída.`
+      );
+    }
+  }
+
+  async function handleSaveComentario(e: React.FormEvent) {
+    e.preventDefault();
+    if (!isAdmin) return;
+    setSavingComentario(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("salvar_comentario_partida", {
+        p_partida_id: partida.id,
+        p_comentario: comentarioDraft,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      await refreshPartida();
+      flash("success", "Comentário privado da partida salvo.");
+    } catch (err) {
+      flash(
+        "error",
+        err instanceof Error ? err.message : "Erro ao salvar comentário."
+      );
+    } finally {
+      setSavingComentario(false);
     }
   }
 
@@ -538,6 +648,54 @@ export function PlacarAoVivo({
         </div>
       )}
 
+      {/* Botão principal de marcação em 2 tempos (Canastras -> Cartas para ambas as equipes) */}
+      {canEdit && isMatchLive && (
+        <div className="rounded-3xl border border-white/15 bg-black/45 p-4 shadow-card">
+          <div className="flex flex-col items-center justify-between gap-3 sm:flex-row">
+            <div className="text-center sm:text-left">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider ${
+                  rodadaEtapaAtual.etapa === "CANASTRAS"
+                    ? "bg-amber-400/20 text-amber-300"
+                    : "bg-emerald-500/20 text-emerald-300"
+                }`}
+              >
+                {rodadaEtapaAtual.etapa === "CANASTRAS"
+                  ? "Etapa 1 de 2 · Canastras"
+                  : "Etapa 2 de 2 · Cartas"}
+              </span>
+              <p className="mt-1 text-xs text-white/70">
+                {rodadaEtapaAtual.etapa === "CANASTRAS"
+                  ? `Lance os pontos de canastra das duas equipes na Rodada ${rodadaEtapaAtual.numeroRodada}.`
+                  : `Canastras da Rodada ${rodadaEtapaAtual.numeroRodada} registradas! Lance agora os pontos de cartas das duas equipes para encerrar a rodada.`}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setEtapaModalOpen(true)}
+              className={`inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-2xl px-6 py-3.5 text-sm font-extrabold text-black shadow-lg transition active:scale-[0.99] sm:w-auto sm:text-base ${
+                rodadaEtapaAtual.etapa === "CANASTRAS"
+                  ? "bg-amber-400 hover:bg-amber-300"
+                  : "bg-brand-action hover:bg-emerald-400"
+              }`}
+            >
+              {rodadaEtapaAtual.etapa === "CANASTRAS" ? (
+                <>
+                  <Layers className="h-5 w-5" />
+                  Marcar Canastras (Rodada {rodadaEtapaAtual.numeroRodada})
+                </>
+              ) : (
+                <>
+                  <Spade className="h-5 w-5" />
+                  Marcar Cartas (Rodada {rodadaEtapaAtual.numeroRodada})
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Placar das duas equipes */}
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <EquipeCard
@@ -548,22 +706,8 @@ export function PlacarAoVivo({
           }
           isMatchLive={isMatchLive}
           canEdit={canEdit}
-          proximaRodada={proxRodadaT1}
-          aguardandoOutraEquipe={proxRodadaT1 > proxRodadaT2}
-          outraEquipeNome={time2Label}
           metaVitoria={metaVitoriaRegra}
           minVitoriaAntecipada={minVitoriaAntecipadaRegra}
-          onAddRodada={() => {
-            const existing =
-              time1.rodadas.find((r) => r.numero_rodada === proxRodadaT1) ??
-              null;
-            setRodadaModalState({
-              open: true,
-              time: time1,
-              numeroRodada: proxRodadaT1,
-              rodadaExistente: existing,
-            });
-          }}
           onEditRodada={(rodada) =>
             setRodadaModalState({
               open: true,
@@ -583,22 +727,8 @@ export function PlacarAoVivo({
           }
           isMatchLive={isMatchLive}
           canEdit={canEdit}
-          proximaRodada={proxRodadaT2}
-          aguardandoOutraEquipe={proxRodadaT2 > proxRodadaT1}
-          outraEquipeNome={time1Label}
           metaVitoria={metaVitoriaRegra}
           minVitoriaAntecipada={minVitoriaAntecipadaRegra}
-          onAddRodada={() => {
-            const existing =
-              time2.rodadas.find((r) => r.numero_rodada === proxRodadaT2) ??
-              null;
-            setRodadaModalState({
-              open: true,
-              time: time2,
-              numeroRodada: proxRodadaT2,
-              rodadaExistente: existing,
-            });
-          }}
           onEditRodada={(rodada) =>
             setRodadaModalState({
               open: true,
@@ -611,7 +741,55 @@ export function PlacarAoVivo({
         />
       </div>
 
+      {/* Comentário Privado da Partida (Exclusivo para Administradores e Secretários) */}
+      {isAdmin && (
+        <form
+          onSubmit={handleSaveComentario}
+          className="rounded-3xl border border-sky-400/30 bg-brand-dark/95 p-5 shadow-card"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-white sm:text-base">
+              <MessageSquareLock className="h-4 w-4 text-sky-400" />
+              Comentário da Partida (Privado)
+            </h3>
+            <span className="rounded-full bg-sky-500/15 px-2.5 py-0.5 text-[11px] font-bold text-sky-300">
+              Visível apenas para Admins e Secretários
+            </span>
+          </div>
+
+          <textarea
+            rows={3}
+            value={comentarioDraft}
+            onChange={(e) => setComentarioDraft(e.target.value)}
+            placeholder="Registre observações internas sobre esta partida (ex.: correção de pontos, ocorrência na mesa, substituição)..."
+            className="w-full rounded-xl border border-white/15 bg-black/50 p-3.5 text-sm text-white placeholder:text-white/35 focus:border-sky-400 focus:outline-none"
+          />
+
+          <div className="mt-3 flex justify-end">
+            <button
+              type="submit"
+              disabled={savingComentario}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-extrabold text-black transition hover:bg-sky-400 disabled:opacity-50"
+            >
+              <Save className="h-3.5 w-3.5" />
+              {savingComentario ? "Salvando..." : "Salvar Comentário"}
+            </button>
+          </div>
+        </form>
+      )}
+
       {/* Modais */}
+      <RodadaEtapaModal
+        open={etapaModalOpen}
+        onClose={() => setEtapaModalOpen(false)}
+        etapa={rodadaEtapaAtual.etapa}
+        numeroRodada={rodadaEtapaAtual.numeroRodada}
+        time1={time1}
+        time2={time2}
+        metaVitoria={metaVitoriaRegra}
+        onSaveEtapa={handleSaveEtapa}
+      />
+
       <RodadaModal
         open={rodadaModalState.open}
         onClose={() =>
@@ -630,6 +808,7 @@ export function PlacarAoVivo({
         onClose={() => setCorteOpen(false)}
         time1={time1}
         time2={time2}
+        todosJogadores={jogadoresCampeonato}
         rodadaSugerida={rodadaAtualCorte}
         onConfirmCorte={handleConfirmCorte}
       />
