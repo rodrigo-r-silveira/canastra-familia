@@ -298,6 +298,9 @@ export function AdminConfiguracoesForm({
   const [minAntecipada, setMinAntecipada] = useState(
     String(initialConfig.pontos_min_vitoria_antecipada)
   );
+  const [minPartPadrao, setMinPartPadrao] = useState(
+    String(initialConfig.min_participacao_ranking_padrao)
+  );
   const [globalPontuacaoFim, setGlobalPontuacaoFim] = useState<number[]>(
     initialConfig.pontuacao_fim_campeonato
   );
@@ -316,6 +319,7 @@ export function AdminConfiguracoesForm({
     const pCorte = Number.parseInt(pontosCorte, 10);
     const pMeta = Number.parseInt(metaVitoria, 10);
     const pMin = Number.parseInt(minAntecipada, 10);
+    const pMinPart = Number.parseInt(minPartPadrao, 10);
 
     if (Number.isNaN(pCorte) || pCorte < 0) {
       setGlobalFeedback({
@@ -338,6 +342,13 @@ export function AdminConfiguracoesForm({
       });
       return;
     }
+    if (Number.isNaN(pMinPart) || pMinPart < 0 || pMinPart > 100) {
+      setGlobalFeedback({
+        type: "error",
+        text: "Percentual mínimo de participação deve estar entre 0% e 100%.",
+      });
+      return;
+    }
 
     setSavingGlobal(true);
     try {
@@ -348,6 +359,7 @@ export function AdminConfiguracoesForm({
           pontos_corte: pCorte,
           pontos_meta_vitoria: pMeta,
           pontos_min_vitoria_antecipada: pMin,
+          min_participacao_ranking_padrao: pMinPart,
           pontuacao_fim_campeonato: globalPontuacaoFim,
         })
         .eq("id", 1)
@@ -573,7 +585,7 @@ export function AdminConfiguracoesForm({
             </div>
           )}
 
-          <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-white/10 bg-black/40 p-4">
               <label className="block text-xs font-bold uppercase tracking-wider text-amber-300">
                 Corte Padrão
@@ -616,6 +628,25 @@ export function AdminConfiguracoesForm({
                 value={minAntecipada}
                 onChange={(e) => setMinAntecipada(e.target.value)}
                 className="mt-2.5 w-full rounded-xl border border-white/15 bg-brand-dark px-3.5 py-2 font-mono text-base font-bold text-white focus:border-brand-red focus:outline-none"
+              />
+            </div>
+
+            <div className="rounded-2xl border border-sky-400/25 bg-black/40 p-4">
+              <label className="block text-xs font-bold uppercase tracking-wider text-sky-300">
+                Participação Mín. Ranking (%)
+              </label>
+              <p className="mt-1 text-[10px] text-white/50">
+                Sugerido ao abrir novos campeonatos (editável por edição).
+              </p>
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                required
+                value={minPartPadrao}
+                onChange={(e) => setMinPartPadrao(e.target.value)}
+                className="mt-2 w-full rounded-xl border border-white/15 bg-brand-dark px-3.5 py-2 font-mono text-base font-bold text-white focus:border-sky-400 focus:outline-none"
               />
             </div>
           </div>

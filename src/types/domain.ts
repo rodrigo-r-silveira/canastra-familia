@@ -41,6 +41,7 @@ export interface ConfiguracoesPartida {
   pontos_corte: number;
   pontos_meta_vitoria: number;
   pontos_min_vitoria_antecipada: number;
+  min_participacao_ranking_padrao: number;
   pontuacao_fim_campeonato: number[];
   atualizado_em: string;
 }

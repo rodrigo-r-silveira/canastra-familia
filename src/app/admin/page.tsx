@@ -40,10 +40,21 @@ export default async function AdminHomePage() {
   }
 
   const supabase = await createClient();
-  const { data } = await supabase
-    .from("campeonatos")
-    .select("*")
-    .order("criado_em", { ascending: false });
+  const [{ data }, { data: cfgData }] = await Promise.all([
+    supabase
+      .from("campeonatos")
+      .select("*")
+      .order("criado_em", { ascending: false }),
+    supabase
+      .from("configuracoes_partida")
+      .select("min_participacao_ranking_padrao")
+      .eq("id", 1)
+      .maybeSingle(),
+  ]);
+
+  const defaultMinParticipacao =
+    (cfgData as { min_participacao_ranking_padrao?: number } | null)
+      ?.min_participacao_ranking_padrao ?? 20;
 
   const todos = (data ?? []) as CampeonatoRow[];
 
@@ -58,7 +69,11 @@ export default async function AdminHomePage() {
   return (
     <div>
       <AdminNav user={user} />
-      <AdminCampeonatosManager initialCampeonatos={visiveis} user={user} />
+      <AdminCampeonatosManager
+        initialCampeonatos={visiveis}
+        user={user}
+        defaultMinParticipacao={defaultMinParticipacao}
+      />
     </div>
   );
 }

@@ -21,11 +21,13 @@ import { Modal } from "@/components/ui/Modal";
 interface AdminCampeonatosManagerProps {
   initialCampeonatos: CampeonatoRow[];
   user: PortalUser;
+  defaultMinParticipacao?: number;
 }
 
 export function AdminCampeonatosManager({
   initialCampeonatos,
   user,
+  defaultMinParticipacao = 20,
 }: AdminCampeonatosManagerProps) {
   const router = useRouter();
   const [campeonatos, setCampeonatos] =
@@ -39,7 +41,7 @@ export function AdminCampeonatosManager({
   const [dataFim, setDataFim] = useState(
     () => `${new Date().getFullYear()}-12-24`
   );
-  const [minPart, setMinPart] = useState("25");
+  const [minPart, setMinPart] = useState(String(defaultMinParticipacao));
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -67,7 +69,10 @@ export function AdminCampeonatosManager({
           admin_id: user.id,
           data_inicio: dataInicio || null,
           data_fim: dataFim || null,
-          min_participacao_ranking: Number.parseInt(minPart, 10) || 25,
+          min_participacao_ranking:
+            Number.isNaN(Number.parseInt(minPart, 10))
+              ? defaultMinParticipacao
+              : Math.max(0, Math.min(100, Number.parseInt(minPart, 10))),
           status: "ATIVO",
         })
         .select("*")
@@ -115,7 +120,11 @@ export function AdminCampeonatosManager({
         {user.canCreateCampeonato && (
           <button
             type="button"
-            onClick={() => setCreateOpen(true)}
+            onClick={() => {
+              setMinPart(String(defaultMinParticipacao));
+              setErrorMsg(null);
+              setCreateOpen(true);
+            }}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-action px-5 py-3 text-sm font-bold text-black shadow-lg transition hover:bg-emerald-400"
           >
             <Plus className="h-5 w-5" />

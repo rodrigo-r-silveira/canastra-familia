@@ -41,6 +41,8 @@ export default async function AdminConfiguracoesPage() {
     pontos_corte: rawCfg?.pontos_corte ?? 300,
     pontos_meta_vitoria: rawCfg?.pontos_meta_vitoria ?? 10000,
     pontos_min_vitoria_antecipada: rawCfg?.pontos_min_vitoria_antecipada ?? 2000,
+    min_participacao_ranking_padrao:
+      rawCfg?.min_participacao_ranking_padrao ?? 20,
     pontuacao_fim_campeonato: parsePontuacaoArray(
       rawCfg?.pontuacao_fim_campeonato
     ),
