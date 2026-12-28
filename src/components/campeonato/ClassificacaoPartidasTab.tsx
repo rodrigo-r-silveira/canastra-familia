@@ -156,8 +156,8 @@ export function ClassificacaoPartidasTab({
               Classificação da Edição ({linhasExibidas.length})
             </h3>
             <p className="text-xs text-white/55">
-              Ordenada por aproveitamento (%) · Clique no nome de qualquer
-              jogador para abrir sua ficha completa.
+              Desempate: % Vitórias → Jogos → Pontos → Idade · Clique no nome de
+              qualquer jogador para abrir sua ficha completa.
             </p>
           </div>
 

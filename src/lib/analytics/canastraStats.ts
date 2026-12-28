@@ -31,6 +31,7 @@ export interface PartidaGranular {
   time_vencedor_numero: 1 | 2 | null;
   vitoria_antecipada: boolean;
   duracao_segundos: number | null;
+  comentario_admin?: string | null;
   times: TimeGranular[];
 }
 
@@ -95,6 +96,42 @@ export interface MargemVitoriaBucket {
   cor: string;
 }
 
+export interface MargemDestaquePartida {
+  diferenca: number;
+  vencedorLabel: string;
+  perdedorLabel: string;
+  placarVencedor: number;
+  placarPerdedor: number;
+  dataPartida: string;
+  viewKey: string;
+}
+
+export interface MargemVitoriaResumo {
+  chocolate: MargemDestaquePartida | null;
+  noDetalhe: MargemDestaquePartida | null;
+  mediaDiferenca: number | null;
+}
+
+export interface DuracaoPartidaRow {
+  indice: number;
+  label: string;
+  duracaoMinutos: number;
+  duracaoSegundos: number;
+  dataPartida: string;
+  time1Label: string;
+  time2Label: string;
+  placar: string;
+  viewKey: string;
+}
+
+export interface DuracaoPartidasResumo {
+  rows: DuracaoPartidaRow[];
+  mediaSegundos: number | null;
+  mediaMinutos: number | null;
+  maisRapida: DuracaoPartidaRow | null;
+  maisLonga: DuracaoPartidaRow | null;
+}
+
 export interface CortadorEdicaoRow {
   jogador_id: string;
   nome: string;
@@ -109,6 +146,8 @@ export interface EdicaoDashboardComputed {
   evolucaoSaldoData: EvolucaoDisputaRow[];
   trios: TrioStats[];
   margensVitoria: MargemVitoriaBucket[];
+  margemResumo: MargemVitoriaResumo;
+  duracaoResumo: DuracaoPartidasResumo;
   cortadoresEdicao: CortadorEdicaoRow[];
   partidasRecentes: PartidaGranular[];
 }
@@ -424,22 +463,131 @@ export function computeEdicaoDashboard(
   // 3. Trios 3x3
   const trios = computeTrios(finalizadas);
 
-  // 4. Distribuição de Margem de Vitória
+  // 4. Distribuição de Margem de Vitória + Destaques (Chocolate, No detalhe, Média)
   let apertadas = 0;
   let equilibradas = 0;
   let tranquilas = 0;
   let lavadas = 0;
+  let somaDiferencas = 0;
+  let countDiferencas = 0;
+  let chocolate: MargemDestaquePartida | null = null;
+  let noDetalhe: MargemDestaquePartida | null = null;
 
-  for (const p of finalizadas) {
+  for (const p of finalizadasAsc) {
     const t1 = p.times.find((t) => t.numero_time === 1);
     const t2 = p.times.find((t) => t.numero_time === 2);
     if (!t1 || !t2) continue;
     const diff = Math.abs(t1.total_pontos - t2.total_pontos);
+    somaDiferencas += diff;
+    countDiferencas += 1;
+
     if (diff < 1000) apertadas += 1;
     else if (diff < 2500) equilibradas += 1;
     else if (diff < 4000) tranquilas += 1;
     else lavadas += 1;
+
+    const vencedor =
+      p.time_vencedor_numero === 1
+        ? t1
+        : p.time_vencedor_numero === 2
+        ? t2
+        : t1.total_pontos >= t2.total_pontos
+        ? t1
+        : t2;
+    const perdedor = vencedor.numero_time === 1 ? t2 : t1;
+
+    const destaque: MargemDestaquePartida = {
+      diferenca: diff,
+      vencedorLabel:
+        vencedor.jogadores.length > 0
+          ? vencedor.jogadores.map((j) => j.nome).join(" · ")
+          : vencedor.nome,
+      perdedorLabel:
+        perdedor.jogadores.length > 0
+          ? perdedor.jogadores.map((j) => j.nome).join(" · ")
+          : perdedor.nome,
+      placarVencedor: vencedor.total_pontos,
+      placarPerdedor: perdedor.total_pontos,
+      dataPartida: p.data_partida,
+      viewKey: p.view_key,
+    };
+
+    if (!chocolate || diff > chocolate.diferenca) {
+      chocolate = destaque;
+    }
+    if (!noDetalhe || diff < noDetalhe.diferenca) {
+      noDetalhe = destaque;
+    }
   }
+
+  const margemResumo: MargemVitoriaResumo = {
+    chocolate,
+    noDetalhe,
+    mediaDiferenca:
+      countDiferencas > 0 ? Math.round(somaDiferencas / countDiferencas) : null,
+  };
+
+  // 4.1. Estatísticas de Duração das Partidas (com média)
+  const duracaoRows: DuracaoPartidaRow[] = [];
+  let somaDuracaoSeg = 0;
+
+  finalizadasAsc.forEach((p) => {
+    if (
+      p.duracao_segundos === null ||
+      p.duracao_segundos === undefined ||
+      p.duracao_segundos <= 0
+    ) {
+      return;
+    }
+    const t1 = p.times.find((t) => t.numero_time === 1);
+    const t2 = p.times.find((t) => t.numero_time === 2);
+    const t1Label =
+      t1 && t1.jogadores.length > 0
+        ? t1.jogadores.map((j) => j.nome).join(" · ")
+        : t1?.nome ?? "Equipe 1";
+    const t2Label =
+      t2 && t2.jogadores.length > 0
+        ? t2.jogadores.map((j) => j.nome).join(" · ")
+        : t2?.nome ?? "Equipe 2";
+
+    const idx = duracaoRows.length + 1;
+    somaDuracaoSeg += p.duracao_segundos;
+    duracaoRows.push({
+      indice: idx,
+      label: `J${idx}`,
+      duracaoMinutos: Number((p.duracao_segundos / 60).toFixed(1)),
+      duracaoSegundos: p.duracao_segundos,
+      dataPartida: p.data_partida,
+      time1Label: t1Label,
+      time2Label: t2Label,
+      placar: `${t1?.total_pontos ?? 0} × ${t2?.total_pontos ?? 0}`,
+      viewKey: p.view_key,
+    });
+  });
+
+  const mediaSegundos =
+    duracaoRows.length > 0 ? Math.round(somaDuracaoSeg / duracaoRows.length) : null;
+  const mediaMinutos =
+    mediaSegundos !== null ? Number((mediaSegundos / 60).toFixed(1)) : null;
+
+  let maisRapida: DuracaoPartidaRow | null = null;
+  let maisLonga: DuracaoPartidaRow | null = null;
+  for (const row of duracaoRows) {
+    if (!maisRapida || row.duracaoSegundos < maisRapida.duracaoSegundos) {
+      maisRapida = row;
+    }
+    if (!maisLonga || row.duracaoSegundos > maisLonga.duracaoSegundos) {
+      maisLonga = row;
+    }
+  }
+
+  const duracaoResumo: DuracaoPartidasResumo = {
+    rows: duracaoRows,
+    mediaSegundos,
+    mediaMinutos,
+    maisRapida,
+    maisLonga,
+  };
 
   const margensVitoria: MargemVitoriaBucket[] = [
     {
@@ -503,9 +651,45 @@ export function computeEdicaoDashboard(
     evolucaoSaldoData,
     trios,
     margensVitoria,
+    margemResumo,
+    duracaoResumo,
     cortadoresEdicao,
     partidasRecentes,
   };
+}
+
+/**
+ * Ordena ranking geral seguindo os critérios oficiais de desempate:
+ * % Vitórias > Número de jogos > Pontos do campeonato > Idade (mais velho primeiro) > Nome
+ */
+export function sortRankingGeralDesempate(
+  list: ReadonlyArray<RankingEntry>
+): RankingEntry[] {
+  return [...list].sort((a, b) => {
+    if (b.percentual_vitorias !== a.percentual_vitorias) {
+      return b.percentual_vitorias - a.percentual_vitorias;
+    }
+    if (b.jogos !== a.jogos) {
+      return b.jogos - a.jogos;
+    }
+    const ptsA = a.pontos ?? a.pontos_campeonato ?? 0;
+    const ptsB = b.pontos ?? b.pontos_campeonato ?? 0;
+    if (ptsB !== ptsA) {
+      return ptsB - ptsA;
+    }
+    const ptsCampA = a.pontos_campeonato ?? 0;
+    const ptsCampB = b.pontos_campeonato ?? 0;
+    if (ptsCampB !== ptsCampA) {
+      return ptsCampB - ptsCampA;
+    }
+    // Idade: mais velho primeiro (data_nascimento menor vem antes; sem data vai por último)
+    const dnA = a.data_nascimento ?? "9999-12-31";
+    const dnB = b.data_nascimento ?? "9999-12-31";
+    if (dnA !== dnB) {
+      return dnA.localeCompare(dnB);
+    }
+    return a.nome.localeCompare(b.nome, "pt-BR");
+  });
 }
 
 export function computePlayerSynergy(

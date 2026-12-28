@@ -6,6 +6,7 @@ import { formatPoints, formatTeamPlayers } from "@/lib/utils/format";
 
 interface EquipeCardProps {
   time: TimePartidaCompleto;
+  leadState: "leading" | "trailing" | "tied";
   isWinner: boolean;
   isMatchLive: boolean;
   canEdit: boolean;
@@ -17,6 +18,7 @@ interface EquipeCardProps {
 
 export function EquipeCard({
   time,
+  leadState,
   isWinner,
   isMatchLive,
   canEdit,
@@ -30,9 +32,17 @@ export function EquipeCard({
     Math.max(0, (time.total_pontos / Math.max(1, metaVitoria)) * 100)
   );
   const accentBorder =
-    time.numero_time === 1 ? "border-brand-action/45" : "border-brand-red/45";
+    leadState === "leading"
+      ? "border-brand-action/70 ring-1 ring-brand-action/25"
+      : leadState === "trailing"
+      ? "border-brand-red/65"
+      : "border-white/20";
   const accentBar =
-    time.numero_time === 1 ? "bg-brand-action" : "bg-brand-red";
+    leadState === "leading"
+      ? "bg-brand-action"
+      : leadState === "trailing"
+      ? "bg-brand-red"
+      : "bg-amber-400/80";
 
   const jogadorById = new Map(time.jogadores.map((j) => [j.id, j.nome]));
   const teamLabel = formatTeamPlayers(time.jogadores, time.nome);

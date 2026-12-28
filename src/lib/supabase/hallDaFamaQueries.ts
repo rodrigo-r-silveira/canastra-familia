@@ -135,6 +135,7 @@ interface RawPartidaGranularRow {
   time_vencedor_numero: 1 | 2 | null;
   vitoria_antecipada: boolean;
   duracao_segundos: number | null;
+  comentario_admin?: string | null;
   times_partida: {
     id: string;
     numero_time: 1 | 2;
@@ -191,6 +192,7 @@ function mapRawPartidasGranulares(
       time_vencedor_numero: p.time_vencedor_numero,
       vitoria_antecipada: p.vitoria_antecipada,
       duracao_segundos: p.duracao_segundos,
+      comentario_admin: p.comentario_admin ?? null,
       times,
     };
   });
@@ -217,15 +219,26 @@ export const loadPartidasGranularesPublicas = cache(
   }
 );
 
+const PARTIDA_GRANULAR_SELECT_ADMIN =
+  "id, campeonato_id, view_key, data_partida, iniciada_em, finalizada_em, status, time_vencedor_numero, vitoria_antecipada, duracao_segundos, comentario_admin, times_partida(id, numero_time, nome, total_pontos, time_jogadores(jogadores(id, nome, apelido)), rodadas(pontos_corte, corte_jogador_id))";
+
 /**
  * Carrega partidas granulares (ao vivo + finalizadas) de um campeonato específico (respeita RLS).
+ * Inclui comentario_admin SOMENTE quando solicitado por Admin/Secretário autorizado.
  */
 export const loadPartidasEdicao = cache(
-  async (campeonatoId: string): Promise<PartidaGranular[]> => {
+  async (
+    campeonatoId: string,
+    includeComentarioAdmin = false
+  ): Promise<PartidaGranular[]> => {
     const supabase = await createClient();
     const { data } = await supabase
       .from("partidas")
-      .select(PARTIDA_GRANULAR_SELECT)
+      .select(
+        includeComentarioAdmin
+          ? PARTIDA_GRANULAR_SELECT_ADMIN
+          : PARTIDA_GRANULAR_SELECT
+      )
       .eq("campeonato_id", campeonatoId)
       .order("iniciada_em", { ascending: false });
 

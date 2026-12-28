@@ -20,6 +20,37 @@ const optionalNullableBool = z
     return null;
   });
 
+const optionalNullableSexo = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v) => {
+    if (!v) return null;
+    const up = v.trim().toUpperCase();
+    if (up === "M" || up === "MASCULINO") return "M" as const;
+    if (up === "F" || up === "FEMININO") return "F" as const;
+    if (up === "OUTRO") return "OUTRO" as const;
+    return null;
+  });
+
+const optionalNullableDate = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v) => {
+    if (!v) return null;
+    const trimmed = v.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  })
+  .refine(
+    (v) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v),
+    "Use o formato YYYY-MM-DD para data_nascimento."
+  );
+
+const optionalNullableString = z
+  .union([z.string(), z.null(), z.undefined()])
+  .transform((v) => {
+    if (!v) return null;
+    const trimmed = v.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  });
+
 export const rankingConsolidadoItemSchema = z
   .object({
     campeonato: z
@@ -51,6 +82,8 @@ export const rankingConsolidadoItemSchema = z
       .transform((v) =>
         v && v.replace(/\s+/g, " ").length > 0 ? v.replace(/\s+/g, " ") : null
       ),
+    sexo: optionalNullableSexo,
+    data_nascimento: optionalNullableDate,
     jogos: z.coerce
       .number()
       .int("Jogos deve ser inteiro.")
@@ -79,6 +112,30 @@ export const rankingConsolidadoItemSchema = z
       path: ["derrotas"],
     }
   );
+
+export const corteImportadoSchema = z.object({
+  equipe: z.coerce.number().int().min(1).max(2),
+  jogador: z
+    .string()
+    .trim()
+    .min(1, "Nome do jogador do corte é obrigatório.")
+    .transform((s) => s.replace(/\s+/g, " ")),
+  rodada: z
+    .union([z.coerce.number().int().min(1), z.literal(""), z.null(), z.undefined()])
+    .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : undefined)),
+  pontos_corte: z
+    .union([z.coerce.number().int().min(0), z.literal(""), z.null(), z.undefined()])
+    .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : undefined)),
+});
+
+export const rodadaImportadaSchema = z.object({
+  numero_rodada: z.coerce.number().int().min(1),
+  equipe: z.coerce.number().int().min(1).max(2),
+  pontos_canastra: z.coerce.number().int(),
+  pontos_cartas: z.coerce.number().int(),
+  pontos_corte: z.coerce.number().int().min(0).optional().default(0),
+  corte_jogador: optionalNullableString,
+});
 
 export const partidaDetalhadaItemSchema = z
   .object({
@@ -112,6 +169,11 @@ export const partidaDetalhadaItemSchema = z
     vencedor: z
       .union([z.coerce.number().int().min(1).max(2), z.literal(""), z.null(), z.undefined()])
       .transform((v) => (v === 1 || v === 2 ? v : undefined)),
+    vitoria_antecipada: optionalNullableBool.transform((v) => v ?? false),
+    duracao_segundos: optionalNullableNonNegInt,
+    comentario_admin: optionalNullableString,
+    cortes: z.array(corteImportadoSchema).optional().default([]),
+    rodadas: z.array(rodadaImportadaSchema).optional().default([]),
   })
   .refine(
     (d) => {
@@ -133,3 +195,4 @@ export const partidaDetalhadaItemSchema = z
 
 export type RankingConsolidadoItem = z.infer<typeof rankingConsolidadoItemSchema>;
 export type PartidaDetalhadaItem = z.infer<typeof partidaDetalhadaItemSchema>;
+export type CorteImportadoItem = z.infer<typeof corteImportadoSchema>;

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, getPortalUser } from "@/lib/supabase/server";
 import type { RankingEntry, StatusCampeonato } from "@/types/domain";
 import { SuspenseBanner } from "@/components/layout/SuspenseBanner";
 import {
@@ -11,6 +11,7 @@ import {
   loadPartidasEdicao,
   loadPartidasGranularesPublicas,
 } from "@/lib/supabase/hallDaFamaQueries";
+import { sortRankingGeralDesempate } from "@/lib/analytics/canastraStats";
 import { formatTeamPlayers } from "@/lib/utils/format";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,7 @@ interface RankingPublicoViewRow {
   jogador_id: string;
   nome: string;
   apelido: string | null;
+  data_nascimento: string | null;
   posicao: number | null;
   ranking_mascarado: boolean;
   jogos: number | null;
@@ -143,6 +145,33 @@ export default async function PublicCampeonatoPage({
     );
   }
 
+  // Verifica se o usuário autenticado é Admin Geral, Admin do Campeonato dono ou Secretário delegado
+  const portalUser = await getPortalUser();
+  let canViewComments = Boolean(portalUser?.isAdminGeral);
+  let canEditComments = Boolean(portalUser?.isAdminGeral);
+
+  if (portalUser && !canViewComments && portalUser.role !== "SEM_PERMISSAO") {
+    const { data: campMeta } = await supabase
+      .from("campeonatos")
+      .select("id, admin_id, status, data_fim")
+      .eq("id", id)
+      .maybeSingle();
+
+    if (campMeta) {
+      const isDonoOuSec =
+        campMeta.admin_id === portalUser.id ||
+        portalUser.secretarioCampeonatoIds.includes(campMeta.id as string);
+      if (isDonoOuSec) {
+        canViewComments = true;
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const dentroPrazo =
+          campMeta.status === "ATIVO" &&
+          (campMeta.data_fim === null || todayIso <= (campMeta.data_fim as string));
+        canEditComments = dentroPrazo;
+      }
+    }
+  }
+
   const [
     { data: rankingRows },
     partidasEdicao,
@@ -152,34 +181,31 @@ export default async function PublicCampeonatoPage({
     supabase
       .from("vw_dashboard_publico_ranking")
       .select(
-        "jogador_id, nome, apelido, posicao, ranking_mascarado, jogos, vitorias, derrotas, pontos, pontos_campeonato, cortes, percentual_vitorias, elegivel_ranking_oficial"
+        "jogador_id, nome, apelido, data_nascimento, posicao, ranking_mascarado, jogos, vitorias, derrotas, pontos, pontos_campeonato, cortes, percentual_vitorias, elegivel_ranking_oficial"
       )
-      .eq("campeonato_id", id)
-      .order("percentual_vitorias", { ascending: false, nullsFirst: false })
-      .order("vitorias", { ascending: false, nullsFirst: false })
-      .order("pontos", { ascending: false, nullsFirst: false })
-      .order("nome", { ascending: true }),
-    loadPartidasEdicao(id),
+      .eq("campeonato_id", id),
+    loadPartidasEdicao(id, canViewComments),
     loadPartidasGranularesPublicas(),
     loadHallDaFamaDataset(),
   ]);
 
-  const rankingGeral: RankingEntry[] = (
-    (rankingRows ?? []) as RankingPublicoViewRow[]
-  ).map((r) => ({
-    jogador_id: r.jogador_id,
-    nome: r.nome,
-    apelido: r.apelido,
-    posicao: r.posicao,
-    jogos: r.jogos ?? 0,
-    vitorias: r.vitorias ?? 0,
-    derrotas: r.derrotas ?? 0,
-    pontos: r.pontos,
-    pontos_campeonato: r.pontos_campeonato,
-    cortes: r.cortes ?? 0,
-    percentual_vitorias: Number(r.percentual_vitorias ?? 0),
-    elegivel_ranking: r.elegivel_ranking_oficial,
-  }));
+  const rankingGeral: RankingEntry[] = sortRankingGeralDesempate(
+    ((rankingRows ?? []) as RankingPublicoViewRow[]).map((r) => ({
+      jogador_id: r.jogador_id,
+      nome: r.nome,
+      apelido: r.apelido,
+      data_nascimento: r.data_nascimento,
+      posicao: r.posicao,
+      jogos: r.jogos ?? 0,
+      vitorias: r.vitorias ?? 0,
+      derrotas: r.derrotas ?? 0,
+      pontos: r.pontos,
+      pontos_campeonato: r.pontos_campeonato,
+      cortes: r.cortes ?? 0,
+      percentual_vitorias: Number(r.percentual_vitorias ?? 0),
+      elegivel_ranking: r.elegivel_ranking_oficial,
+    }))
+  );
 
   const campeonatoInfo: EdicaoHeaderInfo = {
     id: camp.id,
@@ -206,6 +232,8 @@ export default async function PublicCampeonatoPage({
       hallJogadores={hallDataset.jogadores}
       hallRegistros={hallDataset.registros}
       referenceDateIso={hallDataset.referenceDateIso}
+      canViewComments={canViewComments}
+      canEditComments={canEditComments}
     />
   );
 }

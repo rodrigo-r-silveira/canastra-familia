@@ -49,6 +49,18 @@ export function RodadaEtapaModal({
   const step = isCanastras ? 100 : 10;
   const team1Label = formatTeamPlayers(time1.jogadores, time1.nome);
   const team2Label = formatTeamPlayers(time2.jogadores, time2.nome);
+  const t1BorderClass =
+    time1.total_pontos > time2.total_pontos
+      ? "border-brand-action/55"
+      : time1.total_pontos < time2.total_pontos
+      ? "border-brand-red/55"
+      : "border-white/15";
+  const t2BorderClass =
+    time2.total_pontos > time1.total_pontos
+      ? "border-brand-action/55"
+      : time2.total_pontos < time1.total_pontos
+      ? "border-brand-red/55"
+      : "border-white/15";
 
   const r1 = time1.rodadas.find((r) => r.numero_rodada === numeroRodada);
   const r2 = time2.rodadas.find((r) => r.numero_rodada === numeroRodada);
@@ -161,7 +173,7 @@ export function RodadaEtapaModal({
         )}
 
         {/* Equipe 1 */}
-        <div className="rounded-2xl border border-brand-action/35 bg-black/35 p-4">
+        <div className={`rounded-2xl border bg-black/35 p-4 ${t1BorderClass}`}>
           <label className="block text-sm font-extrabold text-white">
             {team1Label}
           </label>
@@ -217,7 +229,7 @@ export function RodadaEtapaModal({
         </div>
 
         {/* Equipe 2 */}
-        <div className="rounded-2xl border border-brand-red/35 bg-black/35 p-4">
+        <div className={`rounded-2xl border bg-black/35 p-4 ${t2BorderClass}`}>
           <label className="block text-sm font-extrabold text-white">
             {team2Label}
           </label>

@@ -150,6 +150,7 @@ export interface RankingEntry {
   jogador_id: string;
   nome: string;
   apelido: string | null;
+  data_nascimento?: string | null;
   posicao?: number | null;
   jogos: number;
   vitorias: number;

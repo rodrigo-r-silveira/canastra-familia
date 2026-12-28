@@ -56,6 +56,8 @@ interface EdicaoDashboardClientProps {
   hallJogadores: HallJogador[];
   hallRegistros: HallRegistro[];
   referenceDateIso: string;
+  canViewComments?: boolean;
+  canEditComments?: boolean;
 }
 
 export function EdicaoDashboardClient({
@@ -68,6 +70,8 @@ export function EdicaoDashboardClient({
   hallJogadores,
   hallRegistros,
   referenceDateIso,
+  canViewComments = false,
+  canEditComments = false,
 }: EdicaoDashboardClientProps) {
   const [activeTab, setActiveTab] = useState<EdicaoTab>("classificacao");
   const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
@@ -307,7 +311,12 @@ export function EdicaoDashboardClient({
         {activeTab === "raiox" && (
           <RaioXPartidasTab
             margensVitoria={computed.margensVitoria}
+            margemResumo={computed.margemResumo}
+            duracaoResumo={computed.duracaoResumo}
             cortadoresEdicao={computed.cortadoresEdicao}
+            partidasEdicao={computed.partidasRecentes}
+            canViewComments={canViewComments}
+            canEditComments={canEditComments}
           />
         )}
       </section>

@@ -498,6 +498,18 @@ export function PlacarAoVivo({
   }
 
   const isMatchLive = partida.status === "EM_ANDAMENTO";
+  const t1LeadState: "leading" | "trailing" | "tied" =
+    time1.total_pontos > time2.total_pontos
+      ? "leading"
+      : time1.total_pontos < time2.total_pontos
+      ? "trailing"
+      : "tied";
+  const t2LeadState: "leading" | "trailing" | "tied" =
+    time2.total_pontos > time1.total_pontos
+      ? "leading"
+      : time2.total_pontos < time1.total_pontos
+      ? "trailing"
+      : "tied";
 
   return (
     <div className="space-y-5">
@@ -700,6 +712,7 @@ export function PlacarAoVivo({
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <EquipeCard
           time={time1}
+          leadState={t1LeadState}
           isWinner={
             partida.status === "FINALIZADA" &&
             partida.time_vencedor_numero === 1
@@ -721,6 +734,7 @@ export function PlacarAoVivo({
 
         <EquipeCard
           time={time2}
+          leadState={t2LeadState}
           isWinner={
             partida.status === "FINALIZADA" &&
             partida.time_vencedor_numero === 2

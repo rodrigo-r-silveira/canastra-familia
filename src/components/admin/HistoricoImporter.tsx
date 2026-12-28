@@ -28,6 +28,7 @@ import {
 } from "@/lib/schemas/importacao.schema";
 import {
   formatDateTimeBR,
+  formatDuration,
   formatPoints,
   normalizeText,
 } from "@/lib/utils/format";
@@ -45,9 +46,9 @@ interface ValidationErrorRow {
   mensagem: string;
 }
 
-const SAMPLE_CSV_CONSOLIDADO = `campeonato,ano,posicao,jogador,apelido,jogos,vitorias,derrotas,elegivel_ranking,pontos_campeonato,pontos,cortes
-17º Torneio de Canastra - Família Silveira,2024,1,Reinaldo,,57,33,24,true,20,,6
-17º Torneio de Canastra - Família Silveira,2024,10,Luciano Lacerda,Luciano L.,55,22,33,true,3,,3
+const SAMPLE_CSV_CONSOLIDADO = `campeonato,ano,posicao,jogador,apelido,sexo,data_nascimento,jogos,vitorias,derrotas,elegivel_ranking,pontos_campeonato,pontos,cortes
+17º Torneio de Canastra - Família Silveira,2024,1,Reinaldo,,M,1958-01-15,57,33,24,true,20,,6
+17º Torneio de Canastra - Família Silveira,2024,10,Luciano Lacerda,Luciano L.,M,1986-04-20,55,22,33,true,3,,3
 `;
 
 const SAMPLE_JSON_CONSOLIDADO = JSON.stringify(
@@ -58,6 +59,8 @@ const SAMPLE_JSON_CONSOLIDADO = JSON.stringify(
       posicao: 1,
       jogador: "Reinaldo",
       apelido: null,
+      sexo: "M",
+      data_nascimento: "1958-01-15",
       jogos: 57,
       vitorias: 33,
       derrotas: 24,
@@ -72,6 +75,8 @@ const SAMPLE_JSON_CONSOLIDADO = JSON.stringify(
       posicao: 10,
       jogador: "Luciano Lacerda",
       apelido: "Luciano L.",
+      sexo: "M",
+      data_nascimento: "1986-04-20",
       jogos: 55,
       vitorias: 22,
       derrotas: 33,
@@ -85,17 +90,38 @@ const SAMPLE_JSON_CONSOLIDADO = JSON.stringify(
   2
 );
 
+const SAMPLE_CSV_PARTIDAS = `campeonato,ano,data_partida,equipe1,equipe2,pontos_equipe1,pontos_equipe2,vencedor,vitoria_antecipada,duracao_segundos,cortes,comentario_admin
+18º Torneio de Canastra - Família Silveira,2026,2026-12-26,Reinaldo|Beth|Luciano Carlos,Emerson|Vilma|Kelly,10450,8900,1,false,4200,1:Reinaldo;2:Daniel,Partida disputada na mesa da varanda
+`;
+
 const SAMPLE_JSON_PARTIDAS = JSON.stringify(
   [
     {
-      campeonato: "17º Torneio de Canastra - Família Silveira",
-      ano: 2024,
-      data_partida: "2024-12-25",
+      campeonato: "18º Torneio de Canastra - Família Silveira",
+      ano: 2026,
+      data_partida: "2026-12-26",
       equipe1: ["Reinaldo", "Beth", "Luciano Carlos"],
       equipe2: ["Emerson", "Vilma", "Kelly"],
       pontos_equipe1: 10450,
       pontos_equipe2: 8900,
       vencedor: 1,
+      vitoria_antecipada: false,
+      duracao_segundos: 4200,
+      cortes: [
+        {
+          equipe: 1,
+          jogador: "Reinaldo",
+          rodada: 1,
+          pontos_corte: 300,
+        },
+        {
+          equipe: 2,
+          jogador: "Daniel",
+          rodada: 2,
+          pontos_corte: 300,
+        },
+      ],
+      comentario_admin: "Partida disputada na mesa da varanda (Daniel cortou de fora para a equipe 2)",
     },
   ],
   null,
@@ -216,6 +242,8 @@ export function HistoricoImporter({
             posicao: raw.posicao ?? null,
             jogador: raw.jogador ?? raw.nome ?? "",
             apelido: raw.apelido ?? null,
+            sexo: raw.sexo ?? null,
+            data_nascimento: raw.data_nascimento ?? null,
             jogos: raw.jogos ?? raw.partidas ?? raw.pj ?? 0,
             vitorias: raw.vitorias ?? raw.v ?? 0,
             derrotas: raw.derrotas ?? raw.d ?? null,
@@ -252,6 +280,30 @@ export function HistoricoImporter({
               .filter(Boolean);
           };
 
+          const parseCortes = (val: unknown) => {
+            if (Array.isArray(val)) return val;
+            if (typeof val === "string" && val.trim().length > 0) {
+              // Formato CSV: "1:Reinaldo;2:Daniel" ou "1:Reinaldo:300"
+              return val
+                .split(";")
+                .map((chunk, cIdx) => {
+                  const parts = chunk.split(":").map((s) => s.trim());
+                  const eq = Number.parseInt(parts[0] ?? "", 10);
+                  const jogador = parts[1] ?? "";
+                  const pts = parts[2] ? Number.parseInt(parts[2], 10) : undefined;
+                  if (!jogador || (eq !== 1 && eq !== 2)) return null;
+                  return {
+                    equipe: eq,
+                    jogador,
+                    rodada: cIdx + 1,
+                    pontos_corte: pts,
+                  };
+                })
+                .filter((x): x is NonNullable<typeof x> => x !== null);
+            }
+            return [];
+          };
+
           const normalized = {
             campeonato: raw.campeonato ?? "",
             ano: raw.ano ?? null,
@@ -261,6 +313,11 @@ export function HistoricoImporter({
             pontos_equipe1: raw.pontos_equipe1 ?? raw.pontos_eq1 ?? 0,
             pontos_equipe2: raw.pontos_equipe2 ?? raw.pontos_eq2 ?? 0,
             vencedor: raw.vencedor ?? undefined,
+            vitoria_antecipada: raw.vitoria_antecipada ?? false,
+            duracao_segundos: raw.duracao_segundos ?? null,
+            comentario_admin: raw.comentario_admin ?? raw.comentario ?? null,
+            cortes: parseCortes(raw.cortes),
+            rodadas: Array.isArray(raw.rodadas) ? raw.rodadas : [],
           };
 
           const check = partidaDetalhadaItemSchema.safeParse(normalized);
@@ -420,8 +477,12 @@ export function HistoricoImporter({
               type="button"
               onClick={() =>
                 downloadFile(
-                  "modelo_ranking_historico.csv",
-                  SAMPLE_CSV_CONSOLIDADO,
+                  tipoDados === "RANKING_CONSOLIDADO"
+                    ? "modelo_ranking_historico.csv"
+                    : "modelo_partidas_detalhadas.csv",
+                  tipoDados === "RANKING_CONSOLIDADO"
+                    ? SAMPLE_CSV_CONSOLIDADO
+                    : SAMPLE_CSV_PARTIDAS,
                   "text/csv;charset=utf-8"
                 )
               }
@@ -475,8 +536,9 @@ export function HistoricoImporter({
               <p className="mt-1 text-xs text-white/65">
                 Suporta{" "}
                 <code className="text-emerald-300">
-                  campeonato, ano, posicao, jogador, apelido, jogos, vitorias,
-                  derrotas, elegivel_ranking, pontos_campeonato, pontos, cortes
+                  campeonato, ano, posicao, jogador, apelido, sexo,
+                  data_nascimento, jogos, vitorias, derrotas, elegivel_ranking,
+                  pontos_campeonato, pontos, cortes
                 </code>
                 .
               </p>
@@ -500,10 +562,11 @@ export function HistoricoImporter({
               Partidas Detalhadas (3×3)
             </div>
             <p className="mt-1 text-xs text-white/65">
-              Para registros jogo a jogo:{" "}
+              Jogo a jogo com{" "}
               <code className="text-red-300">
-                campeonato, data_partida, equipe1, equipe2, pontos_equipe1,
-                pontos_equipe2
+                equipe1, equipe2, pontos_equipe1/2, vencedor,
+                vitoria_antecipada, duracao_segundos, cortes, rodadas,
+                comentario_admin
               </code>
               .
             </p>
@@ -717,9 +780,11 @@ export function HistoricoImporter({
                 <thead className="bg-black/60 text-white/65">
                   <tr>
                     <th className="px-3 py-2.5">Campeonato / Data</th>
-                    <th className="px-3 py-2.5">Equipe 1</th>
-                    <th className="px-3 py-2.5">Equipe 2</th>
+                    <th className="px-3 py-2.5">Trio 1</th>
+                    <th className="px-3 py-2.5">Trio 2</th>
                     <th className="px-3 py-2.5 text-center">Placar</th>
+                    <th className="px-3 py-2.5 text-center">Duração / Cortes</th>
+                    <th className="px-3 py-2.5">Obs. / Comentário</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/5 text-white/90">
@@ -729,13 +794,35 @@ export function HistoricoImporter({
                         <div className="font-semibold">{row.campeonato}</div>
                         <div className="text-[11px] text-white/50">
                           {row.data_partida}
+                          {row.vitoria_antecipada && (
+                            <span className="ml-1.5 rounded bg-amber-400/20 px-1 py-0.5 text-[10px] font-bold text-amber-300">
+                              Antecipada
+                            </span>
+                          )}
                         </div>
                       </td>
-                      <td className="px-3 py-2">{row.equipe1.join(", ")}</td>
-                      <td className="px-3 py-2">{row.equipe2.join(", ")}</td>
+                      <td className="px-3 py-2">{row.equipe1.join(" · ")}</td>
+                      <td className="px-3 py-2">{row.equipe2.join(" · ")}</td>
                       <td className="px-3 py-2 text-center font-mono font-bold">
                         {formatPoints(row.pontos_equipe1)} ×{" "}
                         {formatPoints(row.pontos_equipe2)}
+                      </td>
+                      <td className="px-3 py-2 text-center text-[11px]">
+                        <div className="text-white/75">
+                          {row.duracao_segundos !== null
+                            ? formatDuration(row.duracao_segundos)
+                            : "—"}
+                        </div>
+                        {row.cortes.length > 0 && (
+                          <div className="mt-0.5 text-amber-300">
+                            {row.cortes
+                              .map((c) => `T${c.equipe}: ${c.jogador}`)
+                              .join(" · ")}
+                          </div>
+                        )}
+                      </td>
+                      <td className="max-w-[200px] truncate px-3 py-2 text-[11px] text-sky-200/85">
+                        {row.comentario_admin ?? "—"}
                       </td>
                     </tr>
                   ))}
