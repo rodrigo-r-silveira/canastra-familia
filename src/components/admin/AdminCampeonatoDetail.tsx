@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -21,6 +21,7 @@ import {
   Upload,
   Pencil,
   AlertCircle,
+  Search,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -36,6 +37,7 @@ import {
   formatPoints,
   formatTeamPlayers,
   isCampeonatoEmSuspenseLocal,
+  normalizeText,
 } from "@/lib/utils/format";
 import { RankingTable } from "@/components/ranking/RankingTable";
 import { Modal } from "@/components/ui/Modal";
@@ -83,6 +85,12 @@ export function AdminCampeonatoDetail({
   const [camp, setCamp] = useState<CampeonatoRow>(initialCampeonato);
   const [secretarios, setSecretarios] =
     useState<SecretarioCampeonato[]>(initialSecretarios);
+  const [partidasList, setPartidasList] =
+    useState<PartidaAdminItem[]>(partidas);
+  const [partidasSearch, setPartidasSearch] = useState("");
+  const [deletingPartidaTarget, setDeletingPartidaTarget] =
+    useState<PartidaAdminItem | null>(null);
+  const [deletingPartidaBusy, setDeletingPartidaBusy] = useState(false);
   const [ranking, setRanking] = useState<RankingEntry[]>(rankingPreview);
   const [secretarioEmail, setSecretarioEmail] = useState("");
   const [minPart, setMinPart] = useState(
@@ -141,6 +149,66 @@ export function AdminCampeonatoDetail({
   const editableNow = isAdminGeral || (canEdit && camp.status === "ATIVO");
   const editableMetadataNow =
     isAdminGeral || (canEditMetadata && camp.status === "ATIVO");
+
+  const filteredPartidas = useMemo(() => {
+    const q = normalizeText(partidasSearch);
+    if (!q) return partidasList;
+    return partidasList.filter((p) => {
+      const dateStr = normalizeText(formatDateBR(p.data_partida));
+      if (dateStr.includes(q) || normalizeText(p.data_partida).includes(q)) {
+        return true;
+      }
+      if (p.comentario_admin && normalizeText(p.comentario_admin).includes(q)) {
+        return true;
+      }
+      return p.times_partida.some((t) =>
+        (t.time_jogadores ?? []).some(
+          (tj) =>
+            tj.jogadores && normalizeText(tj.jogadores.nome).includes(q)
+        )
+      );
+    });
+  }, [partidasList, partidasSearch]);
+
+  async function handleConfirmDeletePartida() {
+    if (!deletingPartidaTarget || !editableNow) return;
+    setDeletingPartidaBusy(true);
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.rpc("excluir_partida", {
+        p_partida_id: deletingPartidaTarget.id,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      const deletedId = deletingPartidaTarget.id;
+      setPartidasList((prev) => prev.filter((p) => p.id !== deletedId));
+      setDeletingPartidaTarget(null);
+
+      // Recarrega ranking atualizado após remover a partida
+      const { data: refreshed } = await supabase.rpc(
+        "obter_ranking_campeonato",
+        {
+          p_campeonato_id: camp.id,
+          p_modo: "geral",
+        }
+      );
+      if (refreshed && (refreshed as { ranking?: RankingEntry[] }).ranking) {
+        setRanking((refreshed as { ranking: RankingEntry[] }).ranking);
+      }
+
+      showMsg("Partida excluída com sucesso! Ranking atualizado.");
+      router.refresh();
+    } catch (err) {
+      showMsg(
+        err instanceof Error ? err.message : "Erro ao excluir partida.",
+        "error"
+      );
+    } finally {
+      setDeletingPartidaBusy(false);
+    }
+  }
 
   function showMsg(text: string, type: "success" | "error" = "success") {
     setFeedback({ type, text });
@@ -873,16 +941,44 @@ export function AdminCampeonatoDetail({
 
       {/* Partidas do Campeonato */}
       <div className="rounded-2xl border border-white/15 bg-brand-dark/95 p-5 shadow-card">
-        <h2 className="mb-4 text-base font-bold text-white">
-          Partidas Registradas ({partidas.length})
-        </h2>
-        {partidas.length === 0 ? (
+        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+          <div>
+            <h2 className="text-base font-bold text-white">
+              Partidas Registradas ({partidasList.length})
+            </h2>
+            {editableNow && partidasList.length > 0 && (
+              <p className="mt-0.5 text-xs text-white/55">
+                Clique em uma partida para abrir os detalhes ou use o ícone da
+                lixeira para excluí-la individualmente.
+              </p>
+            )}
+          </div>
+
+          {partidasList.length > 6 && (
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/45" />
+              <input
+                type="text"
+                value={partidasSearch}
+                onChange={(e) => setPartidasSearch(e.target.value)}
+                placeholder="Filtrar por jogador ou data..."
+                className="w-full rounded-xl border border-white/15 bg-black/45 py-2 pl-8 pr-3 text-xs text-white placeholder:text-white/40 focus:border-brand-action focus:outline-none"
+              />
+            </div>
+          )}
+        </div>
+
+        {partidasList.length === 0 ? (
           <p className="text-sm text-white/50">
             Nenhuma partida registrada neste campeonato.
           </p>
+        ) : filteredPartidas.length === 0 ? (
+          <p className="text-sm text-white/50">
+            Nenhuma partida encontrada para &ldquo;{partidasSearch}&rdquo;.
+          </p>
         ) : (
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {partidas.map((p) => {
+            {filteredPartidas.map((p) => {
               const t1 = p.times_partida.find((t) => t.numero_time === 1);
               const t2 = p.times_partida.find((t) => t.numero_time === 2);
               const t1Label = formatTeamPlayers(
@@ -898,12 +994,14 @@ export function AdminCampeonatoDetail({
                 t2?.nome ?? "Equipe 2"
               );
               return (
-                <Link
+                <div
                   key={p.id}
-                  href={`/partida/${p.view_key}`}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/40 p-3.5 transition hover:border-white/30"
+                  className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/40 p-3.5 transition hover:border-white/25"
                 >
-                  <div>
+                  <Link
+                    href={`/partida/${p.view_key}`}
+                    className="min-w-0 flex-1"
+                  >
                     <div className="flex items-center gap-2 text-xs">
                       {p.status === "EM_ANDAMENTO" ? (
                         <span className="inline-flex items-center gap-1 font-bold text-brand-red">
@@ -917,7 +1015,8 @@ export function AdminCampeonatoDetail({
                       <span className="text-white/45">
                         · {formatDateBR(p.data_partida)}
                         {p.duracao_segundos !== null &&
-                        p.duracao_segundos !== undefined
+                        p.duracao_segundos !== undefined &&
+                        p.duracao_segundos > 0
                           ? ` · ${formatDuration(p.duracao_segundos)}`
                           : ""}
                       </span>
@@ -931,9 +1030,30 @@ export function AdminCampeonatoDetail({
                         💬 {p.comentario_admin}
                       </p>
                     )}
+                  </Link>
+
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Link
+                      href={`/partida/${p.view_key}`}
+                      className="rounded-lg p-2 text-white/50 transition hover:bg-white/10 hover:text-white"
+                      title="Abrir partida"
+                      aria-label="Abrir partida"
+                    >
+                      <ExternalLink className="h-4 w-4" />
+                    </Link>
+                    {editableNow && (
+                      <button
+                        type="button"
+                        onClick={() => setDeletingPartidaTarget(p)}
+                        className="rounded-lg p-2 text-white/45 transition hover:bg-brand-red/20 hover:text-brand-red"
+                        title="Excluir partida"
+                        aria-label={`Excluir partida de ${formatDateBR(p.data_partida)}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    )}
                   </div>
-                  <ExternalLink className="h-4 w-4 shrink-0 text-white/50" />
-                </Link>
+                </div>
               );
             })}
           </div>
@@ -1269,6 +1389,73 @@ export function AdminCampeonatoDetail({
             </button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal: Confirmação de Exclusão de Partida Individual */}
+      <Modal
+        open={Boolean(deletingPartidaTarget)}
+        onClose={() => {
+          if (!deletingPartidaBusy) setDeletingPartidaTarget(null);
+        }}
+        title="Excluir Partida"
+        subtitle="Esta ação remove a partida, suas rodadas e cortes, e recalcula o ranking."
+        maxWidthClass="max-w-md"
+      >
+        {deletingPartidaTarget && (() => {
+          const t1 = deletingPartidaTarget.times_partida.find(
+            (t) => t.numero_time === 1
+          );
+          const t2 = deletingPartidaTarget.times_partida.find(
+            (t) => t.numero_time === 2
+          );
+          const t1Label = formatTeamPlayers(
+            (t1?.time_jogadores ?? [])
+              .map((tj) => tj.jogadores)
+              .filter((j): j is { nome: string } => j !== null),
+            t1?.nome ?? "Equipe 1"
+          );
+          const t2Label = formatTeamPlayers(
+            (t2?.time_jogadores ?? [])
+              .map((tj) => tj.jogadores)
+              .filter((j): j is { nome: string } => j !== null),
+            t2?.nome ?? "Equipe 2"
+          );
+          return (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-brand-red/60 bg-brand-red/15 p-3.5 text-xs text-red-100">
+                <p className="font-bold text-red-200">
+                  Data: {formatDateBR(deletingPartidaTarget.data_partida)}
+                </p>
+                <p className="mt-1.5 text-sm font-bold text-white">
+                  {t1Label} ({t1?.total_pontos ?? 0}) × (
+                  {t2?.total_pontos ?? 0}) {t2Label}
+                </p>
+                <p className="mt-2 text-red-200/80">
+                  A exclusão é permanente e será registrada no Log de Auditoria.
+                </p>
+              </div>
+
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={deletingPartidaBusy}
+                  onClick={() => setDeletingPartidaTarget(null)}
+                  className="flex-1 rounded-xl border border-white/15 py-2.5 text-sm font-semibold text-white/80 hover:bg-white/10 disabled:opacity-40"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingPartidaBusy}
+                  onClick={handleConfirmDeletePartida}
+                  className="flex-1 rounded-xl bg-brand-red py-2.5 text-sm font-bold text-white hover:bg-brand-red-dark disabled:opacity-40"
+                >
+                  {deletingPartidaBusy ? "Excluindo..." : "Confirmar Exclusão"}
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </Modal>
 
       {/* Modal: Confirmação de Exclusão Permanente (Exclusivo Admin Geral) */}

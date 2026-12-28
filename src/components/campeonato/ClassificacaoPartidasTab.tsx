@@ -571,7 +571,8 @@ export function ClassificacaoPartidasTab({
                           </span>
                         )}
                         {p.duracao_segundos !== null &&
-                          p.duracao_segundos !== undefined && (
+                          p.duracao_segundos !== undefined &&
+                          p.duracao_segundos > 0 && (
                             <span className="inline-flex items-center gap-1 text-white/50">
                               <Clock className="h-3 w-3" />
                               {formatDuration(p.duracao_segundos)}

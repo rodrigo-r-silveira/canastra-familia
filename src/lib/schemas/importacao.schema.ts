@@ -1,12 +1,37 @@
 import { z } from "zod";
 
-const optionalNullableInt = z
-  .union([z.coerce.number().int(), z.literal(""), z.null(), z.undefined()])
-  .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null));
+const emptyToNull = (v: unknown) => {
+  if (v === null || v === undefined) return null;
+  if (typeof v === "string" && v.trim() === "") return null;
+  return v;
+};
 
-const optionalNullableNonNegInt = z
-  .union([z.coerce.number().int().min(0), z.literal(""), z.null(), z.undefined()])
-  .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null));
+const emptyToUndefined = (v: unknown) => {
+  if (v === null || v === undefined) return undefined;
+  if (typeof v === "string" && v.trim() === "") return undefined;
+  return v;
+};
+
+const optionalNullableInt = z.preprocess(
+  emptyToNull,
+  z.coerce.number().int().nullable()
+);
+
+const optionalNullableNonNegInt = z.preprocess(
+  emptyToNull,
+  z.coerce.number().int().min(0).nullable()
+);
+
+const optionalNullablePositiveInt = z.preprocess(
+  (v) => {
+    const cleaned = emptyToNull(v);
+    if (cleaned === null) return null;
+    const num = Number(cleaned);
+    if (!Number.isNaN(num) && num <= 0) return null;
+    return cleaned;
+  },
+  z.coerce.number().int().min(1).nullable()
+);
 
 const optionalNullableBool = z
   .union([z.boolean(), z.string(), z.null(), z.undefined()])
@@ -58,17 +83,14 @@ export const rankingConsolidadoItemSchema = z
       .trim()
       .min(1, "Nome do campeonato é obrigatório.")
       .transform((s) => s.replace(/\s+/g, " ")),
-    ano: z
-      .union([
-        z.coerce.number().int().min(1990).max(2100),
-        z.literal(""),
-        z.null(),
-        z.undefined(),
-      ])
-      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null)),
-    posicao: z
-      .union([z.coerce.number().int().min(1), z.literal(""), z.null(), z.undefined()])
-      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null)),
+    ano: z.preprocess(
+      emptyToNull,
+      z.coerce.number().int().min(1990).max(2100).nullable()
+    ),
+    posicao: z.preprocess(
+      emptyToNull,
+      z.coerce.number().int().min(1).nullable()
+    ),
     jogador: z
       .string()
       .trim()
@@ -97,9 +119,10 @@ export const rankingConsolidadoItemSchema = z
     minimo_jogos: optionalNullableNonNegInt,
     pontos_campeonato: optionalNullableNonNegInt,
     pontos: optionalNullableInt,
-    cortes: z
-      .union([z.coerce.number().int().min(0), z.literal(""), z.null(), z.undefined()])
-      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : 0)),
+    cortes: z.preprocess(
+      (v) => (emptyToNull(v) === null ? 0 : v),
+      z.coerce.number().int().min(0)
+    ),
   })
   .refine((d) => d.vitorias <= d.jogos, {
     message: "Vitórias não pode ser maior que o número de jogos.",
@@ -120,12 +143,14 @@ export const corteImportadoSchema = z.object({
     .trim()
     .min(1, "Nome do jogador do corte é obrigatório.")
     .transform((s) => s.replace(/\s+/g, " ")),
-  rodada: z
-    .union([z.coerce.number().int().min(1), z.literal(""), z.null(), z.undefined()])
-    .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : undefined)),
-  pontos_corte: z
-    .union([z.coerce.number().int().min(0), z.literal(""), z.null(), z.undefined()])
-    .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : undefined)),
+  rodada: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().min(1).optional()
+  ),
+  pontos_corte: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().int().min(0).optional()
+  ),
 });
 
 export const rodadaImportadaSchema = z.object({
@@ -144,14 +169,10 @@ export const partidaDetalhadaItemSchema = z
       .trim()
       .min(1, "Nome do campeonato é obrigatório.")
       .transform((s) => s.replace(/\s+/g, " ")),
-    ano: z
-      .union([
-        z.coerce.number().int().min(1990).max(2100),
-        z.literal(""),
-        z.null(),
-        z.undefined(),
-      ])
-      .transform((v) => (typeof v === "number" && !Number.isNaN(v) ? v : null)),
+    ano: z.preprocess(
+      emptyToNull,
+      z.coerce.number().int().min(1990).max(2100).nullable()
+    ),
     data_partida: z
       .string()
       .trim()
@@ -164,13 +185,20 @@ export const partidaDetalhadaItemSchema = z
     equipe2: z
       .array(z.string().trim().min(1))
       .length(3, "equipe2 deve conter exatamente 3 nomes de jogadores."),
-    pontos_equipe1: z.coerce.number().int("pontos_equipe1 deve ser inteiro."),
-    pontos_equipe2: z.coerce.number().int("pontos_equipe2 deve ser inteiro."),
-    vencedor: z
-      .union([z.coerce.number().int().min(1).max(2), z.literal(""), z.null(), z.undefined()])
-      .transform((v) => (v === 1 || v === 2 ? v : undefined)),
+    pontos_equipe1: z.preprocess(
+      (v) => (emptyToNull(v) === null ? 0 : v),
+      z.coerce.number().int("pontos_equipe1 deve ser inteiro.")
+    ),
+    pontos_equipe2: z.preprocess(
+      (v) => (emptyToNull(v) === null ? 0 : v),
+      z.coerce.number().int("pontos_equipe2 deve ser inteiro.")
+    ),
+    vencedor: z.preprocess(
+      emptyToUndefined,
+      z.coerce.number().int().min(1).max(2).optional()
+    ),
     vitoria_antecipada: optionalNullableBool.transform((v) => v ?? false),
-    duracao_segundos: optionalNullableNonNegInt,
+    duracao_segundos: optionalNullablePositiveInt,
     comentario_admin: optionalNullableString,
     cortes: z.array(corteImportadoSchema).optional().default([]),
     rodadas: z.array(rodadaImportadaSchema).optional().default([]),
