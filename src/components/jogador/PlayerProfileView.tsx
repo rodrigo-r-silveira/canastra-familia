@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ResponsiveContainer,
@@ -22,6 +22,7 @@ import {
   Award,
   CalendarRange,
   Check,
+  Clock,
   Copy,
   Crosshair,
   ExternalLink,
@@ -38,8 +39,9 @@ import type {
   PlayerTrajetoriaPoint,
 } from "@/lib/analytics/playerProfile";
 import type { PartidaGranular } from "@/lib/analytics/canastraStats";
+import { computeQuantile } from "@/lib/analytics/duracaoStats";
 import { SinergiaParceirosSection } from "@/components/jogador/SinergiaParceirosSection";
-import { formatPercent } from "@/lib/utils/format";
+import { formatDuration, formatPercent } from "@/lib/utils/format";
 
 interface PlayerProfileViewProps {
   profile: PlayerProfileComputed;
@@ -181,6 +183,57 @@ export function PlayerProfileView({
   const cronologiaExibida = apenasDisputadas
     ? cronologia.filter((c) => c.participou)
     : cronologia;
+
+  const tempoStats = useMemo(() => {
+    const duracoesJogador: number[] = [];
+    let somaFamilia = 0;
+    let countFamilia = 0;
+
+    for (const p of partidasGranulares) {
+      if (
+        p.status !== "FINALIZADA" ||
+        p.duracao_segundos === null ||
+        p.duracao_segundos === undefined ||
+        p.duracao_segundos <= 0
+      ) {
+        continue;
+      }
+
+      somaFamilia += p.duracao_segundos;
+      countFamilia += 1;
+
+      const participou = p.times.some((t) =>
+        t.jogadores.some((j) => j.id === jogador.id)
+      );
+      if (participou) {
+        duracoesJogador.push(p.duracao_segundos);
+      }
+    }
+
+    if (duracoesJogador.length === 0) {
+      return null;
+    }
+
+    const sorted = [...duracoesJogador].sort((a, b) => a - b);
+    const soma = sorted.reduce((acc, s) => acc + s, 0);
+    const mediaSegundos = Math.round(soma / sorted.length);
+    const medianaSegundos = Math.round(computeQuantile(sorted, 0.5));
+    const mediaFamiliaSeg =
+      countFamilia > 0 ? Math.round(somaFamilia / countFamilia) : null;
+    const diffFamiliaMin =
+      mediaFamiliaSeg !== null
+        ? Number(((mediaSegundos - mediaFamiliaSeg) / 60).toFixed(1))
+        : null;
+
+    return {
+      totalPartidas: sorted.length,
+      mediaSegundos,
+      medianaSegundos,
+      minSegundos: sorted[0]!,
+      maxSegundos: sorted[sorted.length - 1]!,
+      diffFamiliaMin,
+    };
+  }, [partidasGranulares, jogador.id]);
 
   async function handleCopyLink() {
     if (typeof window === "undefined") return;
@@ -380,8 +433,8 @@ export function PlayerProfileView({
         </div>
       </section>
 
-      {/* 3 Cards de Recordes Pessoais */}
-      <section className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {/* 4 Cards de Recordes Pessoais & Ritmo de Jogo */}
+      <section className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Recorde 1: Melhor Edição (Pontos) */}
         <div className="rounded-2xl border border-amber-400/30 bg-black/40 p-4">
           <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-amber-300">
@@ -458,6 +511,51 @@ export function PlayerProfileView({
           ) : (
             <p className="mt-2 text-xs text-white/45">
               Nenhum corte registrado a partir de 2014.
+            </p>
+          )}
+        </div>
+
+        {/* Card 4: Tempo Médio de Jogo */}
+        <div className="rounded-2xl border border-sky-400/30 bg-black/40 p-4">
+          <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-sky-300">
+            <span>Tempo Médio de Jogo</span>
+            <Clock className="h-4 w-4" />
+          </div>
+          {tempoStats ? (
+            <>
+              <p className="mt-2 font-mono text-2xl font-extrabold text-white">
+                {formatDuration(tempoStats.mediaSegundos)}
+              </p>
+              <p className="mt-1 text-xs text-white/60">
+                Mediana:{" "}
+                <strong className="font-mono text-white/85">
+                  {formatDuration(tempoStats.medianaSegundos)}
+                </strong>{" "}
+                · {tempoStats.totalPartidas}{" "}
+                {tempoStats.totalPartidas === 1 ? "jogo" : "jogos"}
+              </p>
+              <p className="mt-0.5 text-[11px] text-white/45">
+                Mín {formatDuration(tempoStats.minSegundos)} · Máx{" "}
+                {formatDuration(tempoStats.maxSegundos)}
+                {tempoStats.diffFamiliaMin !== null &&
+                  Math.abs(tempoStats.diffFamiliaMin) >= 0.5 && (
+                    <span
+                      className={`ml-1.5 font-semibold ${
+                        tempoStats.diffFamiliaMin > 0
+                          ? "text-orange-300"
+                          : "text-emerald-300"
+                      }`}
+                    >
+                      ({tempoStats.diffFamiliaMin > 0 ? "+" : ""}
+                      {tempoStats.diffFamiliaMin.toFixed(1).replace(".", ",")}{" "}
+                      min vs. média)
+                    </span>
+                  )}
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-xs text-white/45">
+              Sem partidas cronometradas registradas ainda.
             </p>
           )}
         </div>
