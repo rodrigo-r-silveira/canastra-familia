@@ -138,12 +138,15 @@ export function AdminCampeonatoDetail({
     useState<RankingEntry | null>(null);
   const [scoreJogos, setScoreJogos] = useState("0");
   const [scoreVitorias, setScoreVitorias] = useState("0");
+  const [scorePosicao, setScorePosicao] = useState("");
   const [scorePtsCamp, setScorePtsCamp] = useState("");
   const [scorePtsPartida, setScorePtsPartida] = useState("");
   const [scoreCortes, setScoreCortes] = useState("0");
   const [scoreElegivel, setScoreElegivel] = useState<"" | "true" | "false">("");
   const [scoreError, setScoreError] = useState<string | null>(null);
   const [savingScore, setSavingScore] = useState(false);
+
+  const hasGranularPartidas = partidasList.length > 0;
 
   const efetivoSuspense = isCampeonatoEmSuspenseLocal(camp);
   const editableNow = isAdminGeral || (canEdit && camp.status === "ATIVO");
@@ -300,6 +303,11 @@ export function AdminCampeonatoDetail({
     setEditingScoreEntry(entry);
     setScoreJogos(String(entry.jogos));
     setScoreVitorias(String(entry.vitorias));
+    setScorePosicao(
+      entry.posicao !== null && entry.posicao !== undefined
+        ? String(entry.posicao)
+        : ""
+    );
     setScorePtsCamp(
       entry.pontos_campeonato !== null && entry.pontos_campeonato !== undefined
         ? String(entry.pontos_campeonato)
@@ -326,15 +334,10 @@ export function AdminCampeonatoDetail({
     if (!isAdminGeral || !editingScoreEntry) return;
     setScoreError(null);
 
-    const jogosVal = Number.parseInt(scoreJogos, 10);
-    const vitVal = Number.parseInt(scoreVitorias, 10);
-    const cortesVal = Number.parseInt(scoreCortes, 10) || 0;
+    const posVal =
+      scorePosicao.trim() === "" ? null : Number.parseInt(scorePosicao, 10);
     const ptsCampVal =
       scorePtsCamp.trim() === "" ? null : Number.parseInt(scorePtsCamp, 10);
-    const ptsPartVal =
-      scorePtsPartida.trim() === ""
-        ? null
-        : Number.parseInt(scorePtsPartida, 10);
     const elegVal =
       scoreElegivel === "true"
         ? true
@@ -342,13 +345,36 @@ export function AdminCampeonatoDetail({
         ? false
         : null;
 
-    if (Number.isNaN(jogosVal) || jogosVal < 0) {
-      setScoreError("Jogos deve ser >= 0.");
+    if (posVal !== null && (Number.isNaN(posVal) || posVal < 1)) {
+      setScoreError("Posição deve ser >= 1 ou ficar vazia.");
       return;
     }
-    if (Number.isNaN(vitVal) || vitVal < 0 || vitVal > jogosVal) {
-      setScoreError("Vitórias deve estar entre 0 e o total de jogos.");
-      return;
+
+    // Quando o campeonato possui partidas granulares gravadas em `partidas`,
+    // jogos/vitórias/cortes/pontos de cartas já vêm das partidas — gravá-los
+    // em `estatisticas_historicas` duplicaria os totais na view de ranking!
+    let jogosVal = 0;
+    let vitVal = 0;
+    let cortesVal = 0;
+    let ptsPartVal: number | null = null;
+
+    if (!hasGranularPartidas) {
+      jogosVal = Number.parseInt(scoreJogos, 10);
+      vitVal = Number.parseInt(scoreVitorias, 10);
+      cortesVal = Number.parseInt(scoreCortes, 10) || 0;
+      ptsPartVal =
+        scorePtsPartida.trim() === ""
+          ? null
+          : Number.parseInt(scorePtsPartida, 10);
+
+      if (Number.isNaN(jogosVal) || jogosVal < 0) {
+        setScoreError("Jogos deve ser >= 0.");
+        return;
+      }
+      if (Number.isNaN(vitVal) || vitVal < 0 || vitVal > jogosVal) {
+        setScoreError("Vitórias deve estar entre 0 e o total de jogos.");
+        return;
+      }
     }
 
     setSavingScore(true);
@@ -362,6 +388,7 @@ export function AdminCampeonatoDetail({
             jogador_id: editingScoreEntry.jogador_id,
             jogos: jogosVal,
             vitorias: vitVal,
+            posicao: posVal,
             pontos_campeonato: ptsCampVal,
             pontos: ptsPartVal,
             cortes: Math.max(0, cortesVal),
@@ -1278,7 +1305,11 @@ export function AdminCampeonatoDetail({
         open={Boolean(editingScoreEntry)}
         onClose={() => setEditingScoreEntry(null)}
         title={`Editar Pontuação — ${editingScoreEntry?.nome ?? ""}`}
-        subtitle="Ajusta os registros históricos/consolidados deste jogador neste campeonato."
+        subtitle={
+          hasGranularPartidas
+            ? "Este campeonato possui partidas registradas: jogos, vitórias e cortes vêm das partidas automaticamente. Ajuste aqui apenas Pontos de Campeonato, Posição e Elegibilidade."
+            : "Ajusta os registros históricos/consolidados deste jogador neste campeonato."
+        }
       >
         <form onSubmit={handleSaveScoreEdit} className="space-y-4">
           {scoreError && (
@@ -1288,72 +1319,136 @@ export function AdminCampeonatoDetail({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs text-white/70">
-                Jogos (PJ)
-              </label>
-              <input
-                type="number"
-                min={0}
-                required
-                value={scoreJogos}
-                onChange={(e) => setScoreJogos(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-white/70">
-                Vitórias (V)
-              </label>
-              <input
-                type="number"
-                min={0}
-                required
-                value={scoreVitorias}
-                onChange={(e) => setScoreVitorias(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
-              />
-            </div>
-          </div>
+          {hasGranularPartidas ? (
+            <>
+              <div className="grid grid-cols-3 gap-2 rounded-xl border border-white/10 bg-black/35 p-3 text-center text-xs">
+                <div>
+                  <span className="block text-[10px] uppercase text-white/50">
+                    Jogos (Partidas)
+                  </span>
+                  <span className="font-mono text-sm font-bold text-white">
+                    {editingScoreEntry?.jogos ?? 0}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase text-white/50">
+                    Vitórias
+                  </span>
+                  <span className="font-mono text-sm font-bold text-emerald-300">
+                    {editingScoreEntry?.vitorias ?? 0}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] uppercase text-white/50">
+                    Cortes
+                  </span>
+                  <span className="font-mono text-sm font-bold text-amber-300">
+                    {editingScoreEntry?.cortes ?? 0}
+                  </span>
+                </div>
+              </div>
 
-          <div className="grid grid-cols-3 gap-3">
-            <div>
-              <label className="mb-1 block text-xs text-amber-300">
-                Pts Camp.
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={scorePtsCamp}
-                onChange={(e) => setScorePtsCamp(e.target.value)}
-                placeholder="Ex: 20"
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-white/70">Cortes</label>
-              <input
-                type="number"
-                min={0}
-                value={scoreCortes}
-                onChange={(e) => setScoreCortes(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-white/70">
-                Pts Partida
-              </label>
-              <input
-                type="number"
-                value={scorePtsPartida}
-                onChange={(e) => setScorePtsPartida(e.target.value)}
-                placeholder="Vazio = null"
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
-              />
-            </div>
-          </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-amber-300">
+                    Pts Camp. (Ranking Anual)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={scorePtsCamp}
+                    onChange={(e) => setScorePtsCamp(e.target.value)}
+                    placeholder="Ex: 20"
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-white/70">
+                    Posição Final (opcional)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    value={scorePosicao}
+                    onChange={(e) => setScorePosicao(e.target.value)}
+                    placeholder="Ex: 1, 2, 3..."
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-white/70">
+                    Jogos (PJ)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={scoreJogos}
+                    onChange={(e) => setScoreJogos(e.target.value)}
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-white/70">
+                    Vitórias (V)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    required
+                    value={scoreVitorias}
+                    onChange={(e) => setScoreVitorias(e.target.value)}
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs text-amber-300">
+                    Pts Camp.
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={scorePtsCamp}
+                    onChange={(e) => setScorePtsCamp(e.target.value)}
+                    placeholder="Ex: 20"
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-white/70">
+                    Cortes
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={scoreCortes}
+                    onChange={(e) => setScoreCortes(e.target.value)}
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs text-white/70">
+                    Pts Partida
+                  </label>
+                  <input
+                    type="number"
+                    value={scorePtsPartida}
+                    onChange={(e) => setScorePtsPartida(e.target.value)}
+                    placeholder="Vazio = null"
+                    className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2.5 text-sm text-white"
+                  />
+                </div>
+              </div>
+            </>
+          )}
 
           <div>
             <label className="mb-1 block text-xs text-white/70">
