@@ -3,6 +3,7 @@
 import type { DemografiaDuelosComputed } from "@/lib/analytics/demografiaDuelos";
 import { BatalhaSexosSection } from "@/components/hall-da-fama/BatalhaSexosSection";
 import { DueloGeracoesSection } from "@/components/hall-da-fama/DueloGeracoesSection";
+import { RecordesAbsolutosSection } from "@/components/hall-da-fama/RecordesAbsolutosSection";
 import { RadarAniversariantesCard } from "@/components/hall-da-fama/RadarAniversariantesCard";
 
 interface DemografiaDuelosTabProps {
@@ -27,6 +28,11 @@ export function DemografiaDuelosTab({
       <DueloGeracoesSection
         geracoes={data.geracoes}
         semDataNascimentoNomes={data.semDataNascimentoNomes}
+        onSelectPlayer={onSelectPlayer}
+      />
+
+      <RecordesAbsolutosSection
+        recordes={data.recordesAbsolutos}
         onSelectPlayer={onSelectPlayer}
       />
 

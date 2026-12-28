@@ -3,6 +3,7 @@ import type {
   HallJogador,
   HallPlayerSummary,
 } from "@/lib/analytics/hallDaFama";
+import type { StatusJogador } from "@/types/domain";
 
 export interface DateParts {
   year: number;
@@ -105,6 +106,92 @@ export interface RadarAniversariantes {
   totalComData: number;
 }
 
+export interface RecordeIndividualEdicao {
+  jogador_id: string;
+  nome: string;
+  status: StatusJogador;
+  ano: number;
+  campeonatoNome: string;
+  valor: number;
+  jogos: number;
+  vitorias: number;
+  derrotas: number;
+  aproveitamento: number | null;
+  cortes: number;
+  elegivel: boolean;
+}
+
+export interface RecordeComQuebras {
+  geral: RecordeIndividualEdicao | null;
+  mulher: RecordeIndividualEdicao | null;
+  homem: RecordeIndividualEdicao | null;
+  porFaixa: Record<FaixaGeracionalKey, RecordeIndividualEdicao | null>;
+}
+
+export interface DisputaCampeaoViceRecord {
+  ano: number;
+  campeonatoNome: string;
+  diferencaPct: number;
+  campeao: {
+    jogador_id: string;
+    nome: string;
+    status: StatusJogador;
+    aproveitamento: number;
+    jogos: number;
+    vitorias: number;
+  };
+  vice: {
+    jogador_id: string;
+    nome: string;
+    status: StatusJogador;
+    aproveitamento: number;
+    jogos: number;
+    vitorias: number;
+  };
+}
+
+export interface EdicaoCortesRecord {
+  ano: number;
+  campeonatoNome: string;
+  totalCortes: number;
+  destaqueJogador: {
+    jogador_id: string;
+    nome: string;
+    status: StatusJogador;
+    cortes: number;
+  } | null;
+}
+
+export interface EdicaoMovimentadaRecord {
+  ano: number;
+  campeonatoNome: string;
+  totalParticipantes: number;
+  partidasEstimadas: number;
+  somaJogosJogadores: number;
+}
+
+export interface SequenciaHistoricaRecord {
+  jogador_id: string;
+  nome: string;
+  status: StatusJogador;
+  quantidade: number;
+  anoInicio: number;
+  anoFim: number;
+}
+
+export interface RecordesAbsolutos {
+  melhorPercentualEdicao: RecordeComQuebras;
+  maisPartidasEdicao: RecordeComQuebras;
+  maisVitoriasEdicao: RecordeComQuebras;
+  maisCortesEdicao: RecordeComQuebras;
+  menorDiferencaCampeaoVice: DisputaCampeaoViceRecord | null;
+  maiorVantagemCampeaoVice: DisputaCampeaoViceRecord | null;
+  edicaoMaisCortes: EdicaoCortesRecord | null;
+  edicaoMaisMovimentada: EdicaoMovimentadaRecord | null;
+  maiorSequenciaTitulos: SequenciaHistoricaRecord | null;
+  maiorSequenciaPodios: SequenciaHistoricaRecord | null;
+}
+
 export interface DemografiaDuelosComputed {
   mulheres: SexoGrupoStats;
   homens: SexoGrupoStats;
@@ -113,6 +200,7 @@ export interface DemografiaDuelosComputed {
   geracoes: GeracaoStats[];
   semDataNascimentoNomes: string[];
   radarAniversariantes: RadarAniversariantes;
+  recordesAbsolutos: RecordesAbsolutos;
 }
 
 const MESES_PT_BR = [
@@ -564,6 +652,390 @@ export function computeDemografiaDuelos(
     totalComData: aniversariosAll.length,
   };
 
+  // =========================================================================
+  // 4. Recordes Absolutos & Marcas Históricas (Geral, Sexo, Faixas e Edições)
+  // =========================================================================
+  const faixaByJogadorId = new Map<string, FaixaGeracionalKey>();
+  jogadoresResumo.forEach((p) => {
+    const base = baseById.get(p.jogador_id);
+    const birthParts = parseIsoDateParts(base?.data_nascimento);
+    if (!birthParts) return;
+    const idade = calcularIdadeAtual(birthParts, hoje);
+    if (idade !== null) {
+      faixaByJogadorId.set(p.jogador_id, classificarFaixaGeracional(idade));
+    }
+  });
+
+  type EntryCandidate = RecordeIndividualEdicao & {
+    sexo: "F" | "M" | null;
+    faixa: FaixaGeracionalKey | null;
+  };
+
+  const allSingleEditionEntries: EntryCandidate[] = [];
+  jogadoresResumo.forEach((p) => {
+    const sexo = p.sexo === "F" || p.sexo === "M" ? p.sexo : null;
+    const faixa = faixaByJogadorId.get(p.jogador_id) ?? null;
+
+    edicoesFiltradas.forEach((ed) => {
+      const cell = p.porEdicao[ed.id];
+      if (!cell) return;
+      const aprov =
+        cell.jogos > 0
+          ? Number(((cell.vitorias / cell.jogos) * 100).toFixed(2))
+          : null;
+
+      allSingleEditionEntries.push({
+        jogador_id: p.jogador_id,
+        nome: p.nome,
+        status: p.status,
+        ano: ed.ano,
+        campeonatoNome: ed.nome,
+        valor: 0,
+        jogos: cell.jogos,
+        vitorias: cell.vitorias,
+        derrotas: cell.derrotas,
+        aproveitamento: aprov,
+        cortes: ed.ano >= 2014 ? cell.cortes : 0,
+        elegivel: cell.elegivel_ranking,
+        sexo,
+        faixa,
+      });
+    });
+  });
+
+  function pickBest(
+    list: EntryCandidate[],
+    extractor: (e: EntryCandidate) => number,
+    comparator: (a: EntryCandidate, b: EntryCandidate) => number
+  ): RecordeIndividualEdicao | null {
+    if (list.length === 0) return null;
+    const sorted = [...list].sort(comparator);
+    const top = sorted[0];
+    if (!top) return null;
+    return {
+      jogador_id: top.jogador_id,
+      nome: top.nome,
+      status: top.status,
+      ano: top.ano,
+      campeonatoNome: top.campeonatoNome,
+      valor: extractor(top),
+      jogos: top.jogos,
+      vitorias: top.vitorias,
+      derrotas: top.derrotas,
+      aproveitamento: top.aproveitamento,
+      cortes: top.cortes,
+      elegivel: top.elegivel,
+    };
+  }
+
+  function buildQuebras(
+    baseList: EntryCandidate[],
+    extractor: (e: EntryCandidate) => number,
+    comparator: (a: EntryCandidate, b: EntryCandidate) => number,
+    fallbackList?: EntryCandidate[]
+  ): RecordeComQuebras {
+    const pickSlice = (pred: (e: EntryCandidate) => boolean) => {
+      const primary = baseList.filter(pred);
+      if (primary.length > 0) return pickBest(primary, extractor, comparator);
+      if (fallbackList) {
+        return pickBest(fallbackList.filter(pred), extractor, comparator);
+      }
+      return null;
+    };
+
+    return {
+      geral: pickSlice(() => true),
+      mulher: pickSlice((e) => e.sexo === "F"),
+      homem: pickSlice((e) => e.sexo === "M"),
+      porFaixa: {
+        sub25: pickSlice((e) => e.faixa === "sub25"),
+        "26a45": pickSlice((e) => e.faixa === "26a45"),
+        "46a60": pickSlice((e) => e.faixa === "46a60"),
+        "60plus": pickSlice((e) => e.faixa === "60plus"),
+      },
+    };
+  }
+
+  const comJogos = allSingleEditionEntries.filter(
+    (e) => e.jogos > 0 && e.aproveitamento !== null
+  );
+  const elegiveisComJogos = comJogos.filter((e) => e.elegivel);
+
+  const melhorPercentualEdicao = buildQuebras(
+    elegiveisComJogos,
+    (e) => e.aproveitamento ?? 0,
+    (a, b) => {
+      const diff = (b.aproveitamento ?? 0) - (a.aproveitamento ?? 0);
+      if (diff !== 0) return diff;
+      if (b.jogos !== a.jogos) return b.jogos - a.jogos;
+      if (b.vitorias !== a.vitorias) return b.vitorias - a.vitorias;
+      return b.ano - a.ano;
+    },
+    comJogos
+  );
+
+  const maisPartidasEdicao = buildQuebras(
+    comJogos,
+    (e) => e.jogos,
+    (a, b) => {
+      if (b.jogos !== a.jogos) return b.jogos - a.jogos;
+      const diff = (b.aproveitamento ?? 0) - (a.aproveitamento ?? 0);
+      if (diff !== 0) return diff;
+      return b.ano - a.ano;
+    }
+  );
+
+  const maisVitoriasEdicao = buildQuebras(
+    comJogos.filter((e) => e.vitorias > 0),
+    (e) => e.vitorias,
+    (a, b) => {
+      if (b.vitorias !== a.vitorias) return b.vitorias - a.vitorias;
+      const diff = (b.aproveitamento ?? 0) - (a.aproveitamento ?? 0);
+      if (diff !== 0) return diff;
+      return b.ano - a.ano;
+    }
+  );
+
+  const maisCortesEdicao = buildQuebras(
+    allSingleEditionEntries.filter((e) => e.ano >= 2014 && e.cortes > 0),
+    (e) => e.cortes,
+    (a, b) => {
+      if (b.cortes !== a.cortes) return b.cortes - a.cortes;
+      if (b.jogos !== a.jogos) return b.jogos - a.jogos;
+      return b.ano - a.ano;
+    }
+  );
+
+  // Menor diferença % e Maior vantagem % entre Campeão e Vice em uma mesma edição
+  let menorDiferencaCampeaoVice: DisputaCampeaoViceRecord | null = null;
+  let maiorVantagemCampeaoVice: DisputaCampeaoViceRecord | null = null;
+  let edicaoMaisCortes: EdicaoCortesRecord | null = null;
+  let edicaoMaisMovimentada: EdicaoMovimentadaRecord | null = null;
+
+  edicoesFiltradas.forEach((ed) => {
+    const participantesEd: {
+      p: HallPlayerSummary;
+      cell: NonNullable<HallPlayerSummary["porEdicao"][string]>;
+      aprov: number | null;
+    }[] = [];
+
+    jogadoresResumo.forEach((p) => {
+      const cell = p.porEdicao[ed.id];
+      if (!cell) return;
+      participantesEd.push({
+        p,
+        cell,
+        aprov:
+          cell.jogos > 0
+            ? Number(((cell.vitorias / cell.jogos) * 100).toFixed(2))
+            : null,
+      });
+    });
+
+    if (participantesEd.length === 0) return;
+
+    // 4a. Disputa Campeão x Vice (apenas edições com jogos > 0)
+    const elegiveisEd = participantesEd.filter(
+      (item) => item.cell.elegivel_ranking && item.cell.jogos > 0 && item.aprov !== null
+    );
+    if (elegiveisEd.length >= 2) {
+      const explicit1 = elegiveisEd.find((item) => item.cell.posicao === 1);
+      const explicit2 = elegiveisEd.find((item) => item.cell.posicao === 2);
+
+      const sortedByPerf = [...elegiveisEd].sort((a, b) => {
+        const diff = (b.aprov ?? 0) - (a.aprov ?? 0);
+        if (diff !== 0) return diff;
+        if (b.cell.jogos !== a.cell.jogos) return b.cell.jogos - a.cell.jogos;
+        return b.cell.pontos_campeonato - a.cell.pontos_campeonato;
+      });
+
+      const champ = explicit1 ?? sortedByPerf[0];
+      const vice =
+        explicit2 && explicit2.p.jogador_id !== champ?.p.jogador_id
+          ? explicit2
+          : sortedByPerf.find((item) => item.p.jogador_id !== champ?.p.jogador_id);
+
+      if (champ && vice && champ.aprov !== null && vice.aprov !== null) {
+        const diferencaPct = Number(
+          Math.abs(champ.aprov - vice.aprov).toFixed(2)
+        );
+        const disputeObj: DisputaCampeaoViceRecord = {
+          ano: ed.ano,
+          campeonatoNome: ed.nome,
+          diferencaPct,
+          campeao: {
+            jogador_id: champ.p.jogador_id,
+            nome: champ.p.nome,
+            status: champ.p.status,
+            aproveitamento: champ.aprov,
+            jogos: champ.cell.jogos,
+            vitorias: champ.cell.vitorias,
+          },
+          vice: {
+            jogador_id: vice.p.jogador_id,
+            nome: vice.p.nome,
+            status: vice.p.status,
+            aproveitamento: vice.aprov,
+            jogos: vice.cell.jogos,
+            vitorias: vice.cell.vitorias,
+          },
+        };
+
+        if (
+          !menorDiferencaCampeaoVice ||
+          disputeObj.diferencaPct < menorDiferencaCampeaoVice.diferencaPct ||
+          (disputeObj.diferencaPct === menorDiferencaCampeaoVice.diferencaPct &&
+            disputeObj.ano > menorDiferencaCampeaoVice.ano)
+        ) {
+          menorDiferencaCampeaoVice = disputeObj;
+        }
+
+        if (
+          !maiorVantagemCampeaoVice ||
+          disputeObj.diferencaPct > maiorVantagemCampeaoVice.diferencaPct ||
+          (disputeObj.diferencaPct === maiorVantagemCampeaoVice.diferencaPct &&
+            disputeObj.ano > maiorVantagemCampeaoVice.ano)
+        ) {
+          maiorVantagemCampeaoVice = disputeObj;
+        }
+      }
+    }
+
+    // 4b. Edição com mais cortes (2014+)
+    if (ed.ano >= 2014) {
+      const totalCortes = participantesEd.reduce(
+        (sum, item) => sum + item.cell.cortes,
+        0
+      );
+      if (totalCortes > 0) {
+        const topCortador = [...participantesEd].sort(
+          (a, b) => b.cell.cortes - a.cell.cortes
+        )[0];
+
+        if (
+          !edicaoMaisCortes ||
+          totalCortes > edicaoMaisCortes.totalCortes ||
+          (totalCortes === edicaoMaisCortes.totalCortes &&
+            ed.ano > edicaoMaisCortes.ano)
+        ) {
+          edicaoMaisCortes = {
+            ano: ed.ano,
+            campeonatoNome: ed.nome,
+            totalCortes,
+            destaqueJogador:
+              topCortador && topCortador.cell.cortes > 0
+                ? {
+                    jogador_id: topCortador.p.jogador_id,
+                    nome: topCortador.p.nome,
+                    status: topCortador.p.status,
+                    cortes: topCortador.cell.cortes,
+                  }
+                : null,
+          };
+        }
+      }
+    }
+
+    // 4c. Edição mais movimentada (maior volume de jogos somados, com jogos > 0)
+    const somaJogosJogadores = participantesEd.reduce(
+      (sum, item) => sum + item.cell.jogos,
+      0
+    );
+    if (somaJogosJogadores > 0) {
+      const partidasEstimadas = Math.round(somaJogosJogadores / 6);
+      if (
+        !edicaoMaisMovimentada ||
+        somaJogosJogadores > edicaoMaisMovimentada.somaJogosJogadores ||
+        (somaJogosJogadores === edicaoMaisMovimentada.somaJogosJogadores &&
+          ed.ano > edicaoMaisMovimentada.ano)
+      ) {
+        edicaoMaisMovimentada = {
+          ano: ed.ano,
+          campeonatoNome: ed.nome,
+          totalParticipantes: participantesEd.length,
+          partidasEstimadas,
+          somaJogosJogadores,
+        };
+      }
+    }
+  });
+
+  // 4d. Maior sequência de títulos seguidos (Dinastia) e pódios seguidos (Regularidade)
+  const edicoesCrono = [...edicoesFiltradas].sort((a, b) => a.ano - b.ano);
+  let maiorSequenciaTitulos: SequenciaHistoricaRecord | null = null;
+  let maiorSequenciaPodios: SequenciaHistoricaRecord | null = null;
+
+  jogadoresResumo.forEach((p) => {
+    let curTit = 0;
+    let startTit = 0;
+    let curPod = 0;
+    let startPod = 0;
+
+    edicoesCrono.forEach((ed) => {
+      const cell = p.porEdicao[ed.id];
+      const isCampeao = cell?.posicao === 1;
+      const isPodio =
+        cell?.posicao === 1 || cell?.posicao === 2 || cell?.posicao === 3;
+
+      if (isCampeao) {
+        if (curTit === 0) startTit = ed.ano;
+        curTit += 1;
+        if (
+          !maiorSequenciaTitulos ||
+          curTit > maiorSequenciaTitulos.quantidade ||
+          (curTit === maiorSequenciaTitulos.quantidade &&
+            ed.ano > maiorSequenciaTitulos.anoFim)
+        ) {
+          maiorSequenciaTitulos = {
+            jogador_id: p.jogador_id,
+            nome: p.nome,
+            status: p.status,
+            quantidade: curTit,
+            anoInicio: startTit,
+            anoFim: ed.ano,
+          };
+        }
+      } else {
+        curTit = 0;
+      }
+
+      if (isPodio) {
+        if (curPod === 0) startPod = ed.ano;
+        curPod += 1;
+        if (
+          !maiorSequenciaPodios ||
+          curPod > maiorSequenciaPodios.quantidade ||
+          (curPod === maiorSequenciaPodios.quantidade &&
+            ed.ano > maiorSequenciaPodios.anoFim)
+        ) {
+          maiorSequenciaPodios = {
+            jogador_id: p.jogador_id,
+            nome: p.nome,
+            status: p.status,
+            quantidade: curPod,
+            anoInicio: startPod,
+            anoFim: ed.ano,
+          };
+        }
+      } else {
+        curPod = 0;
+      }
+    });
+  });
+
+  const recordesAbsolutos: RecordesAbsolutos = {
+    melhorPercentualEdicao,
+    maisPartidasEdicao,
+    maisVitoriasEdicao,
+    maisCortesEdicao,
+    menorDiferencaCampeaoVice,
+    maiorVantagemCampeaoVice,
+    edicaoMaisCortes,
+    edicaoMaisMovimentada,
+    maiorSequenciaTitulos,
+    maiorSequenciaPodios,
+  };
+
   return {
     mulheres,
     homens,
@@ -572,5 +1044,6 @@ export function computeDemografiaDuelos(
     geracoes,
     semDataNascimentoNomes,
     radarAniversariantes,
+    recordesAbsolutos,
   };
 }
