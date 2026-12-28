@@ -168,14 +168,24 @@ export function MapaParticipacaoHeatmap({
                   <button
                     type="button"
                     onClick={() => onSelectPlayer(j.jogador_id)}
-                    className="truncate text-left underline-offset-4 transition hover:text-amber-300 hover:underline"
-                    title={`Abrir ficha de ${j.nome}`}
+                    className="flex min-w-0 items-center gap-1 truncate text-left underline-offset-4 transition hover:text-amber-300 hover:underline"
+                    title={
+                      j.status === "LENDA"
+                        ? `${j.nome} — ★ LENDA ★ (abrir ficha)`
+                        : `Abrir ficha de ${j.nome}`
+                    }
                   >
-                    {j.nome}
+                    {j.status === "LENDA" && (
+                      <span className="shrink-0 text-amber-300">★</span>
+                    )}
+                    <span className="truncate">{j.nome}</span>
                   </button>
                 ) : (
-                  <span className="truncate" title={j.nome}>
-                    {j.nome}
+                  <span className="flex min-w-0 items-center gap-1 truncate" title={j.nome}>
+                    {j.status === "LENDA" && (
+                      <span className="shrink-0 text-amber-300">★</span>
+                    )}
+                    <span className="truncate">{j.nome}</span>
                   </span>
                 )}
                 <span className="shrink-0 font-mono text-[10px] font-bold text-amber-300/90">

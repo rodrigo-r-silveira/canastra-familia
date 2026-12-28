@@ -17,7 +17,6 @@ function formatDiasRestantes(dias: number): string {
 
 export function RadarAniversariantesCard({
   radar,
-  apenasAtivos,
   onSelectPlayer,
 }: RadarAniversariantesCardProps) {
   return (
@@ -30,9 +29,7 @@ export function RadarAniversariantesCard({
           </h3>
           <p className="mt-0.5 text-xs text-white/60">
             Calendário de celebrações de {radar.mesAtualNome}/{radar.anoAtual}{" "}
-            ({radar.totalComData}{" "}
-            {apenasAtivos ? "jogadores ativos" : "jogadores"} com data
-            cadastrada).
+            ({radar.totalComData} jogadores ativos com data cadastrada).
           </p>
         </div>
       </div>
@@ -81,11 +78,6 @@ export function RadarAniversariantesCard({
                           </button>
                         ) : (
                           item.nome
-                        )}
-                        {!item.ativo && (
-                          <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-normal text-white/55">
-                            Histórico
-                          </span>
                         )}
                       </p>
                       <p className="text-[11px] text-white/60">
@@ -157,11 +149,6 @@ export function RadarAniversariantesCard({
                           </button>
                         ) : (
                           item.nome
-                        )}
-                        {!item.ativo && (
-                          <span className="ml-1.5 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-normal text-white/55">
-                            Histórico
-                          </span>
                         )}
                       </p>
                       <p className="text-[11px] text-white/60">

@@ -1,4 +1,4 @@
-import type { SexoJogador } from "@/types/domain";
+import type { SexoJogador, StatusJogador } from "@/types/domain";
 
 export type PeriodoFiltro = "all" | "modern" | "cortes";
 
@@ -16,6 +16,7 @@ export interface HallJogador {
   nome: string;
   apelido: string | null;
   ativo: boolean;
+  status: StatusJogador;
   sexo: SexoJogador | null;
   data_nascimento: string | null;
 }
@@ -50,6 +51,7 @@ export interface HallPlayerSummary {
   nome: string;
   apelido: string | null;
   ativo: boolean;
+  status: StatusJogador;
   sexo: SexoJogador | null;
   edicoesParticipadas: number;
   ouros: number;
@@ -114,6 +116,7 @@ export interface ScatterPlayerPoint {
   jogador_id: string;
   nome: string;
   ativo: boolean;
+  status: StatusJogador;
   jogos: number;
   vitorias: number;
   derrotas: number;
@@ -169,7 +172,9 @@ export function computeHallDaFama(
 
   const jogadoresMap = new Map<string, HallJogador>();
   jogadoresBase.forEach((j) => {
-    if (!apenasAtivos || j.ativo) {
+    // Jogadores INATIVOS nunca entram em rankings (somente ATIVO e ★ LENDA ★)
+    if (j.status === "INATIVO") return;
+    if (!apenasAtivos || j.status === "ATIVO") {
       jogadoresMap.set(j.id, j);
     }
   });
@@ -216,6 +221,7 @@ export function computeHallDaFama(
         nome: jog.nome,
         apelido: jog.apelido,
         ativo: jog.ativo,
+        status: jog.status,
         sexo: jog.sexo,
         edicoesParticipadas: 0,
         ouros: 0,
@@ -392,6 +398,7 @@ export function computeHallDaFama(
       jogador_id: j.jogador_id,
       nome: j.nome,
       ativo: j.ativo,
+      status: j.status,
       jogos: j.jogos,
       vitorias: j.vitorias,
       derrotas: j.derrotas,

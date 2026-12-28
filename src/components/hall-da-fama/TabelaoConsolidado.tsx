@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { HallPlayerSummary } from "@/lib/analytics/hallDaFama";
 import { formatPercent, normalizeText } from "@/lib/utils/format";
+import { LendaBadge } from "@/components/ui/LendaBadge";
 
 type SortField =
   | "pontosCampeonato"
@@ -247,11 +248,7 @@ export function TabelaoConsolidado({
                             {p.nome}
                           </span>
                         )}
-                        {!p.ativo && (
-                          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-medium text-white/55">
-                            Histórico
-                          </span>
-                        )}
+                        {p.status === "LENDA" && <LendaBadge compact />}
                       </div>
                       {p.apelido && (
                         <div className="text-[11px] text-white/45">

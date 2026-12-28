@@ -13,7 +13,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import type { JogadorRow, SexoJogador } from "@/types/domain";
+import type { JogadorRow, SexoJogador, StatusJogador } from "@/types/domain";
 import {
   calculateAge,
   formatDateBR,
@@ -21,6 +21,14 @@ import {
   normalizeText,
 } from "@/lib/utils/format";
 import { Modal } from "@/components/ui/Modal";
+import { LendaBadge } from "@/components/ui/LendaBadge";
+
+function resolveStatus(j: JogadorRow): StatusJogador {
+  if (j.status === "ATIVO" || j.status === "LENDA" || j.status === "INATIVO") {
+    return j.status;
+  }
+  return j.ativo ? "ATIVO" : "INATIVO";
+}
 
 interface AdminJogadoresManagerProps {
   initialJogadores: JogadorRow[];
@@ -35,6 +43,9 @@ export function AdminJogadoresManager({
   const [sexo, setSexo] = useState<"" | SexoJogador>("");
   const [dataNascimento, setDataNascimento] = useState("");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"TODOS" | StatusJogador>(
+    "TODOS"
+  );
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{
     type: "error" | "success";
@@ -47,7 +58,7 @@ export function AdminJogadoresManager({
   const [editApelido, setEditApelido] = useState("");
   const [editSexo, setEditSexo] = useState<"" | SexoJogador>("");
   const [editDataNasc, setEditDataNasc] = useState("");
-  const [editAtivo, setEditAtivo] = useState(true);
+  const [editStatus, setEditStatus] = useState<StatusJogador>("ATIVO");
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -56,18 +67,27 @@ export function AdminJogadoresManager({
     const sorted = [...jogadores].sort((a, b) =>
       a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" })
     );
-    if (!q) return sorted;
-    return sorted.filter(
-      (j) =>
+    return sorted.filter((j) => {
+      if (statusFilter !== "TODOS" && resolveStatus(j) !== statusFilter) {
+        return false;
+      }
+      if (!q) return true;
+      return (
         normalizeText(j.nome).includes(q) ||
         (j.apelido ? normalizeText(j.apelido).includes(q) : false)
-    );
-  }, [jogadores, search]);
+      );
+    });
+  }, [jogadores, search, statusFilter]);
 
   const statsDemografia = useMemo(() => {
     const comSexo = jogadores.filter((j) => j.sexo !== null).length;
     const comNasc = jogadores.filter((j) => j.data_nascimento !== null).length;
-    return { comSexo, comNasc };
+    const ativos = jogadores.filter((j) => resolveStatus(j) === "ATIVO").length;
+    const lendas = jogadores.filter((j) => resolveStatus(j) === "LENDA").length;
+    const inativos = jogadores.filter(
+      (j) => resolveStatus(j) === "INATIVO"
+    ).length;
+    return { comSexo, comNasc, ativos, lendas, inativos };
   }, [jogadores]);
 
   function openEditModal(j: JogadorRow) {
@@ -76,7 +96,7 @@ export function AdminJogadoresManager({
     setEditApelido(j.apelido ?? "");
     setEditSexo(j.sexo ?? "");
     setEditDataNasc(j.data_nascimento ?? "");
-    setEditAtivo(j.ativo);
+    setEditStatus(resolveStatus(j));
     setEditError(null);
   }
 
@@ -141,7 +161,8 @@ export function AdminJogadoresManager({
           apelido: editApelido.trim() || null,
           sexo: editSexo || null,
           data_nascimento: editDataNasc || null,
-          ativo: editAtivo,
+          status: editStatus,
+          ativo: editStatus === "ATIVO",
         })
         .eq("id", editingJogador.id)
         .select("*")
@@ -173,12 +194,16 @@ export function AdminJogadoresManager({
     }
   }
 
-  async function handleToggleAtivo(jogador: JogadorRow) {
+  async function handleChangeStatus(
+    jogador: JogadorRow,
+    nextStatus: StatusJogador
+  ) {
+    if (resolveStatus(jogador) === nextStatus) return;
     setFeedback(null);
     const supabase = createClient();
     const { error } = await supabase
       .from("jogadores")
-      .update({ ativo: !jogador.ativo })
+      .update({ status: nextStatus, ativo: nextStatus === "ATIVO" })
       .eq("id", jogador.id);
 
     if (error) {
@@ -187,8 +212,21 @@ export function AdminJogadoresManager({
     }
 
     setJogadores((prev) =>
-      prev.map((j) => (j.id === jogador.id ? { ...j, ativo: !j.ativo } : j))
+      prev.map((j) =>
+        j.id === jogador.id
+          ? { ...j, status: nextStatus, ativo: nextStatus === "ATIVO" }
+          : j
+      )
     );
+    const labelMap: Record<StatusJogador, string> = {
+      ATIVO: "Ativo",
+      LENDA: "★ LENDA ★",
+      INATIVO: "Inativo",
+    };
+    setFeedback({
+      type: "success",
+      text: `Status de "${jogador.nome}" atualizado para ${labelMap[nextStatus]}.`,
+    });
   }
 
   async function handleDelete(jogador: JogadorRow) {
@@ -301,33 +339,75 @@ export function AdminJogadoresManager({
       </div>
 
       <div className="rounded-3xl border border-white/15 bg-brand-dark/95 p-5 shadow-card sm:p-6">
-        <div className="relative mb-4">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filtrar jogadores em ordem alfabética..."
-            className="w-full rounded-xl border border-white/15 bg-black/45 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-white/40 focus:border-brand-action focus:outline-none"
-          />
+        <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-white/45" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Filtrar jogadores em ordem alfabética..."
+              className="w-full rounded-xl border border-white/15 bg-black/45 py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-white/40 focus:border-brand-action focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 text-xs font-bold">
+            {(
+              [
+                { key: "TODOS", label: `Todos (${jogadores.length})` },
+                { key: "ATIVO", label: `Ativos (${statsDemografia.ativos})` },
+                {
+                  key: "LENDA",
+                  label: `★ Lendas (${statsDemografia.lendas})`,
+                },
+                {
+                  key: "INATIVO",
+                  label: `Inativos (${statsDemografia.inativos})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`rounded-xl border px-3 py-2 transition ${
+                  statusFilter === tab.key
+                    ? tab.key === "LENDA"
+                      ? "border-amber-400/60 bg-amber-400/20 text-amber-200"
+                      : "border-brand-action/60 bg-brand-action/20 text-emerald-200"
+                    : "border-white/10 bg-black/40 text-white/65 hover:border-white/25 hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((j) => {
-            const idade = calculateAge(j.data_nascimento);
+            const st = resolveStatus(j);
+            const idade =
+              st === "ATIVO" ? calculateAge(j.data_nascimento) : null;
             return (
               <div
                 key={j.id}
-                className={`flex flex-col justify-between gap-3 rounded-2xl border p-3.5 ${j.ativo
+                className={`flex flex-col justify-between gap-3 rounded-2xl border p-3.5 ${
+                  st === "LENDA"
+                    ? "border-amber-400/40 bg-gradient-to-br from-amber-500/10 to-black/50"
+                    : st === "ATIVO"
                     ? "border-white/10 bg-black/40"
                     : "border-white/5 bg-black/20 opacity-60"
-                  }`}
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-bold text-white">
-                      {j.nome}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <p className="truncate text-sm font-bold text-white">
+                        {j.nome}
+                      </p>
+                      {st === "LENDA" && <LendaBadge compact />}
+                    </div>
                     {j.apelido && (
                       <p className="truncate text-xs text-white/55">
                         Apelido: {j.apelido}
@@ -349,46 +429,67 @@ export function AdminJogadoresManager({
                 {/* Metadados analíticos (Sexo e Nascimento) */}
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   <span
-                    className={`rounded-md px-2 py-0.5 font-semibold ${j.sexo
+                    className={`rounded-md px-2 py-0.5 font-semibold ${
+                      j.sexo
                         ? "bg-sky-500/15 text-sky-300"
                         : "bg-white/5 text-white/40"
-                      }`}
+                    }`}
                   >
                     {j.sexo ? formatSexo(j.sexo) : "Sexo: —"}
                   </span>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold ${j.data_nascimento
+                    className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-semibold ${
+                      j.data_nascimento
                         ? "bg-amber-400/15 text-amber-300"
                         : "bg-white/5 text-white/40"
-                      }`}
+                    }`}
                   >
                     <Calendar className="h-3 w-3" />
                     {j.data_nascimento
-                      ? `${formatDateBR(j.data_nascimento)}${idade !== null ? ` (${idade}a)` : ""
-                      }`
+                      ? `${formatDateBR(j.data_nascimento)}${
+                          idade !== null ? ` (${idade}a)` : ""
+                        }`
                       : "Nasc: —"}
                   </span>
                 </div>
 
-                <div className="flex items-center justify-between border-t border-white/10 pt-2.5">
-                  <button
-                    type="button"
-                    onClick={() => handleToggleAtivo(j)}
-                    className={`rounded-lg px-2 py-1 text-[11px] font-bold ${j.ativo
-                        ? "bg-emerald-500/20 text-emerald-300"
-                        : "bg-white/10 text-white/60"
+                <div className="flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+                  {/* Seletor rápido de 3 estados: Ativo | ★ LENDA ★ | Inativo */}
+                  <div className="inline-flex rounded-lg border border-white/10 bg-black/50 p-0.5 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => handleChangeStatus(j, "ATIVO")}
+                      className={`inline-flex items-center gap-0.5 rounded-md px-2 py-1 transition ${
+                        st === "ATIVO"
+                          ? "bg-emerald-500/25 text-emerald-300"
+                          : "text-white/45 hover:text-white"
                       }`}
-                  >
-                    {j.ativo ? (
-                      <span className="inline-flex items-center gap-1">
-                        <Check className="h-3 w-3" /> Ativo
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1">
-                        <X className="h-3 w-3" /> Inativo
-                      </span>
-                    )}
-                  </button>
+                    >
+                      <Check className="h-3 w-3" /> Ativo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleChangeStatus(j, "LENDA")}
+                      className={`rounded-md px-2 py-1 transition ${
+                        st === "LENDA"
+                          ? "bg-amber-400/25 text-amber-300"
+                          : "text-white/45 hover:text-amber-200"
+                      }`}
+                    >
+                      ★ Lenda
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleChangeStatus(j, "INATIVO")}
+                      className={`inline-flex items-center gap-0.5 rounded-md px-2 py-1 transition ${
+                        st === "INATIVO"
+                          ? "bg-white/15 text-white/80"
+                          : "text-white/45 hover:text-white"
+                      }`}
+                    >
+                      <X className="h-3 w-3" /> Inativo
+                    </button>
+                  </div>
 
                   <button
                     type="button"
@@ -478,17 +579,53 @@ export function AdminJogadoresManager({
             </div>
           </div>
 
-          <label className="flex cursor-pointer items-center justify-between rounded-xl border border-white/10 bg-black/35 px-4 py-3">
-            <span className="text-sm font-semibold text-white">
-              Jogador ativo para novas partidas
-            </span>
-            <input
-              type="checkbox"
-              checked={editAtivo}
-              onChange={(e) => setEditAtivo(e.target.checked)}
-              className="h-5 w-5 accent-emerald-400"
-            />
-          </label>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-white/70">
+              Situação do Jogador
+            </label>
+            <div className="grid grid-cols-3 gap-2">
+              {(
+                [
+                  {
+                    value: "ATIVO" as const,
+                    label: "Ativo",
+                    desc: "Jogos, rankings e aniversários",
+                    activeCls:
+                      "border-emerald-400/60 bg-emerald-500/20 text-emerald-200",
+                  },
+                  {
+                    value: "LENDA" as const,
+                    label: "★ LENDA ★",
+                    desc: "Entra nos rankings; fora de jogos e aniversários",
+                    activeCls:
+                      "border-amber-400/60 bg-amber-400/20 text-amber-200",
+                  },
+                  {
+                    value: "INATIVO" as const,
+                    label: "Inativo",
+                    desc: "Oculto de rankings, jogos e aniversários",
+                    activeCls: "border-white/35 bg-white/15 text-white",
+                  },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setEditStatus(opt.value)}
+                  className={`rounded-xl border p-2.5 text-left transition ${
+                    editStatus === opt.value
+                      ? opt.activeCls
+                      : "border-white/10 bg-black/35 text-white/60 hover:border-white/25 hover:text-white"
+                  }`}
+                >
+                  <div className="text-xs font-extrabold">{opt.label}</div>
+                  <div className="mt-0.5 text-[10px] leading-tight opacity-75">
+                    {opt.desc}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div className="flex gap-2.5 pt-2">
             <button

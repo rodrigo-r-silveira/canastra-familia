@@ -9,7 +9,7 @@ import type {
   PartidaGranular,
   TimeGranular,
 } from "@/lib/analytics/canastraStats";
-import type { SexoJogador } from "@/types/domain";
+import type { SexoJogador, StatusJogador } from "@/types/domain";
 
 interface RawCampRow {
   id: string;
@@ -55,7 +55,7 @@ export const loadHallDaFamaDataset = cache(
         .order("ano", { ascending: true, nullsFirst: false }),
       supabase
         .from("jogadores")
-        .select("id, nome, apelido, ativo, sexo, data_nascimento")
+        .select("id, nome, apelido, ativo, status, sexo, data_nascimento")
         .order("nome", { ascending: true }),
       supabase
         .from("vw_dashboard_publico_ranking")
@@ -83,6 +83,7 @@ export const loadHallDaFamaDataset = cache(
       nome: string;
       apelido: string | null;
       ativo: boolean;
+      status?: StatusJogador | null;
       sexo: SexoJogador | null;
       data_nascimento: string | null;
     }[]
@@ -91,6 +92,7 @@ export const loadHallDaFamaDataset = cache(
     nome: j.nome,
     apelido: j.apelido,
     ativo: j.ativo,
+    status: (j.status ?? (j.ativo ? "ATIVO" : "INATIVO")) as StatusJogador,
     sexo: j.sexo,
     data_nascimento: j.data_nascimento,
   }));

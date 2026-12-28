@@ -21,6 +21,7 @@ import type {
   ScatterPlayerPoint,
 } from "@/lib/analytics/hallDaFama";
 import { formatPercent } from "@/lib/utils/format";
+import { LendaBadge } from "@/components/ui/LendaBadge";
 
 interface EficienciaCortesTabProps {
   scatterData: ScatterPlayerPoint[];
@@ -47,11 +48,7 @@ function ScatterCustomTooltip({
     <div className="rounded-xl border border-white/15 bg-black/95 p-3 text-xs shadow-felt">
       <div className="mb-1.5 flex items-center justify-between gap-3 border-b border-white/10 pb-1">
         <span className="font-bold text-white">{p.nome}</span>
-        {!p.ativo && (
-          <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] text-white/60">
-            Inativo
-          </span>
-        )}
+        {p.status === "LENDA" && <LendaBadge compact />}
       </div>
       <div className="space-y-1 text-white/85">
         <p>

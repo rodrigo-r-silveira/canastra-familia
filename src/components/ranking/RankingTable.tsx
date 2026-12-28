@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Search, Trophy, Medal, Scissors } from "lucide-react";
 import type { RankingEntry } from "@/types/domain";
 import { formatPercent, formatPoints, normalizeText } from "@/lib/utils/format";
+import { LendaBadge } from "@/components/ui/LendaBadge";
 
 interface RankingTableProps {
   ranking: RankingEntry[];
@@ -136,8 +137,9 @@ export function RankingTable({
                       )}
                     </td>
                     <td className="px-3 py-3.5 sm:px-4">
-                      <div className="font-semibold text-white">
-                        {entry.nome}
+                      <div className="flex flex-wrap items-center gap-1.5 font-semibold text-white">
+                        <span>{entry.nome}</span>
+                        {entry.status === "LENDA" && <LendaBadge compact />}
                       </div>
                       {entry.apelido && (
                         <div className="text-xs text-white/50">

@@ -37,6 +37,7 @@ import {
   formatPoints,
   normalizeText,
 } from "@/lib/utils/format";
+import { LendaBadge } from "@/components/ui/LendaBadge";
 
 const LINE_COLORS = [
   "#F59E0B",
@@ -303,6 +304,7 @@ export function ClassificacaoPartidasTab({
                           >
                             {entry.nome}
                           </button>
+                          {entry.status === "LENDA" && <LendaBadge compact />}
                           {!elegivel && (
                             <span className="rounded bg-zinc-700/80 px-1.5 py-0.5 text-[10px] font-semibold text-zinc-200">
                               Abaixo do corte

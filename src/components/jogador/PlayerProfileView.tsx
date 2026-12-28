@@ -41,6 +41,7 @@ import type {
 import type { PartidaGranular } from "@/lib/analytics/canastraStats";
 import { computeQuantile } from "@/lib/analytics/duracaoStats";
 import { SinergiaParceirosSection } from "@/components/jogador/SinergiaParceirosSection";
+import { LendaBadge } from "@/components/ui/LendaBadge";
 import { formatDuration, formatPercent } from "@/lib/utils/format";
 
 interface PlayerProfileViewProps {
@@ -330,13 +331,15 @@ export function PlayerProfileView({
                 <h2 className="truncate text-2xl font-extrabold text-white sm:text-3xl">
                   {jogador.nome}
                 </h2>
-                {jogador.ativo ? (
+                {jogador.status === "LENDA" ? (
+                  <LendaBadge />
+                ) : jogador.status === "ATIVO" ? (
                   <span className="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-400/35">
                     Ativo
                   </span>
                 ) : (
                   <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[11px] font-bold text-white/65 ring-1 ring-white/20">
-                    Histórico
+                    Inativo
                   </span>
                 )}
               </div>

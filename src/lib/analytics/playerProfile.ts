@@ -8,7 +8,7 @@ import {
   calcularIdadeAtual,
   parseIsoDateParts,
 } from "@/lib/analytics/demografiaDuelos";
-import type { SexoJogador } from "@/types/domain";
+import type { SexoJogador, StatusJogador } from "@/types/domain";
 
 export interface PlayerProfileHeader {
   id: string;
@@ -16,6 +16,7 @@ export interface PlayerProfileHeader {
   apelido: string | null;
   iniciais: string;
   ativo: boolean;
+  status: StatusJogador;
   sexo: SexoJogador | null;
   data_nascimento: string | null;
   idadeAtual: number | null;
@@ -160,7 +161,10 @@ export function computePlayerProfile(
       day: new Date().getDate(),
     };
   const birthParts = parseIsoDateParts(jogBase.data_nascimento);
-  const idadeAtual = birthParts ? calcularIdadeAtual(birthParts, hoje) : null;
+  const idadeAtual =
+    jogBase.status === "ATIVO" && birthParts
+      ? calcularIdadeAtual(birthParts, hoje)
+      : null;
 
   const header: PlayerProfileHeader = {
     id: jogBase.id,
@@ -168,6 +172,7 @@ export function computePlayerProfile(
     apelido: jogBase.apelido,
     iniciais: extrairIniciais(jogBase.nome),
     ativo: jogBase.ativo,
+    status: jogBase.status,
     sexo: jogBase.sexo,
     data_nascimento: jogBase.data_nascimento,
     idadeAtual,

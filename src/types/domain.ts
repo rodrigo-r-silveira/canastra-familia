@@ -5,6 +5,7 @@ export type StatusPartida = "EM_ANDAMENTO" | "FINALIZADA" | "CANCELADA";
 export type FormatoImportacao = "CSV" | "JSON";
 export type TipoDadosImportacao = "RANKING_CONSOLIDADO" | "PARTIDAS_DETALHADAS";
 export type SexoJogador = "M" | "F" | "OUTRO";
+export type StatusJogador = "ATIVO" | "LENDA" | "INATIVO";
 export type AdminRole = "ADMIN_GERAL" | "ADMIN_CAMPEONATO";
 export type PortalRole = AdminRole | "SECRETARIO" | "SEM_PERMISSAO";
 
@@ -74,6 +75,7 @@ export interface JogadorRow {
   data_nascimento: string | null;
   nome_normalizado: string;
   ativo: boolean;
+  status: StatusJogador;
   criado_em: string;
 }
 
@@ -150,6 +152,7 @@ export interface RankingEntry {
   jogador_id: string;
   nome: string;
   apelido: string | null;
+  status?: StatusJogador;
   data_nascimento?: string | null;
   posicao?: number | null;
   jogos: number;

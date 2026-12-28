@@ -490,9 +490,9 @@ export function computeDemografiaDuelos(
 
   // =========================================================================
   // 3. Radar de Aniversariantes da Mesa
-  // (Respeita o filtro Todos vs Apenas Ativos sobre todos os jogadores cadastrados)
+  // (Exibe EXCLUSIVAMENTE jogadores ATIVOS — exclui LENDAS e INATIVOS)
   // =========================================================================
-  const jogadoresRadar = jogadoresBase.filter((j) => !apenasAtivos || j.ativo);
+  const jogadoresRadar = jogadoresBase.filter((j) => j.status === "ATIVO");
   const aniversariosAll: AniversarianteItem[] = [];
 
   jogadoresRadar.forEach((j) => {
