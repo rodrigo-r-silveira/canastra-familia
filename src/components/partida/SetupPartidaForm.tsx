@@ -10,6 +10,7 @@ import {
   AlertCircle,
   UserPlus,
   CheckCircle2,
+  Dices,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type {
@@ -20,6 +21,10 @@ import type {
 import { setupPartidaSchema } from "@/lib/schemas/partida.schema";
 import { PlayerPicker } from "@/components/ranking/PlayerPicker";
 import { Modal } from "@/components/ui/Modal";
+import {
+  SorteioModal,
+  type SorteioResultado,
+} from "@/components/partida/SorteioModal";
 import { saveMarkerSession } from "@/hooks/useMarkerKeys";
 
 interface SetupPartidaFormProps {
@@ -46,6 +51,7 @@ export function SetupPartidaForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [sorteioOpen, setSorteioOpen] = useState(false);
 
   // Modal de cadastro rápido de novo jogador (apenas criação; edição restrita ao Admin Geral)
   const [novoJogOpen, setNovoJogOpen] = useState(false);
@@ -111,16 +117,19 @@ export function SetupPartidaForm({
     }
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function iniciarPartida(
+    t1Ids: string[],
+    t2Ids: string[],
+    extraParams?: { sorteioAutomatico?: boolean; cortadorNome?: string }
+  ) {
     setErrorMsg(null);
 
     const parsed = setupPartidaSchema.safeParse({
       campeonato_id: campeonatoId,
       time1_nome: time1Nome,
       time2_nome: time2Nome,
-      time1_jogadores: time1Ids,
-      time2_jogadores: time2Ids,
+      time1_jogadores: t1Ids,
+      time2_jogadores: t2Ids,
       data_partida: dataPartida,
     });
 
@@ -156,13 +165,37 @@ export function SetupPartidaForm({
         saved_at: new Date().toISOString(),
       });
 
-      router.push(`/partida/${result.view_key}?nova=1`);
+      const query = new URLSearchParams({ nova: "1" });
+      if (extraParams?.sorteioAutomatico) {
+        query.set("sorteio", "1");
+        if (extraParams.cortadorNome) {
+          query.set("cortador", extraParams.cortadorNome);
+        }
+      }
+
+      router.push(`/partida/${result.view_key}?${query.toString()}`);
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : "Erro inesperado ao iniciar."
       );
       setSubmitting(false);
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await iniciarPartida(time1Ids, time2Ids);
+  }
+
+  async function handleConfirmSorteio(resultado: SorteioResultado) {
+    const eq1Ids = resultado.equipe1.map((j) => j.id);
+    const eq2Ids = resultado.equipe2.map((j) => j.id);
+    setTime1Ids(eq1Ids);
+    setTime2Ids(eq2Ids);
+    await iniciarPartida(eq1Ids, eq2Ids, {
+      sorteioAutomatico: true,
+      cortadorNome: resultado.cortador.nome,
+    });
   }
 
   return (
@@ -191,6 +224,20 @@ export function SetupPartidaForm({
             </div>
 
             <div className="flex flex-wrap items-end gap-2.5">
+              <button
+                type="button"
+                disabled={jogadoresList.length < 6}
+                onClick={() => setSorteioOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-3.5 py-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+                title="Sortear 6 jogadores em 2 trios e definir quem começa cortando"
+              >
+                <Dices className="h-4 w-4" />
+                <span>Sorteio</span>
+                <span className="rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300 ring-1 ring-amber-400/40">
+                  Beta
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={openNovoJogadorModal}
@@ -280,6 +327,15 @@ export function SetupPartidaForm({
           </div>
         </div>
       </form>
+
+      {/* Modal: Sorteio de Trios (Beta) */}
+      <SorteioModal
+        open={sorteioOpen}
+        onClose={() => setSorteioOpen(false)}
+        jogadores={jogadoresList}
+        submitting={submitting}
+        onConfirmAndStart={handleConfirmSorteio}
+      />
 
       {/* Modal: Cadastrar Novo Jogador (somente criação; edição exclusiva do Admin Geral) */}
       <Modal

@@ -12,12 +12,10 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ReferenceLine,
 } from "recharts";
 import {
   BarChart3,
   Scissors,
-  Clock,
   ExternalLink,
   MessageSquareLock,
   Pencil,
@@ -32,15 +30,14 @@ import {
 import { createClient } from "@/lib/supabase/client";
 import type {
   CortadorEdicaoRow,
-  DuracaoPartidaRow,
   DuracaoPartidasResumo,
   MargemVitoriaBucket,
   MargemVitoriaResumo,
   PartidaGranular,
 } from "@/lib/analytics/canastraStats";
+import { DuracaoAnalyticsSection } from "@/components/campeonato/DuracaoAnalyticsSection";
 import {
   formatDateBR,
-  formatDuration,
   formatPoints,
   formatTeamPlayers,
 } from "@/lib/utils/format";
@@ -81,45 +78,9 @@ function MargemTooltip({
   );
 }
 
-interface DuracaoTooltipPayload {
-  payload?: DuracaoPartidaRow;
-}
-
-function DuracaoTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: ReadonlyArray<DuracaoTooltipPayload>;
-}) {
-  if (!active || !payload || payload.length === 0) return null;
-  const row = payload[0]?.payload;
-  if (!row) return null;
-
-  return (
-    <div className="max-w-[280px] rounded-xl border border-white/15 bg-black/95 p-3 text-xs shadow-felt">
-      <p className="font-bold text-amber-300">
-        Partida {row.label} · {formatDateBR(row.dataPartida)}
-      </p>
-      <p className="mt-1 text-white/85">
-        {row.time1Label} <span className="text-white/45">×</span>{" "}
-        {row.time2Label}
-      </p>
-      <p className="mt-1 text-white/65">
-        Placar: <strong className="font-mono text-white">{row.placar}</strong>
-      </p>
-      <p className="mt-1 font-mono font-extrabold text-emerald-300">
-        Duração: {formatDuration(row.duracaoSegundos)} ({row.duracaoMinutos}{" "}
-        min)
-      </p>
-    </div>
-  );
-}
-
 export function RaioXPartidasTab({
   margensVitoria,
   margemResumo,
-  duracaoResumo,
   cortadoresEdicao,
   partidasEdicao,
   canViewComments,
@@ -446,96 +407,8 @@ export function RaioXPartidasTab({
         </div>
       </div>
 
-      {/* Gráfico 3: Estatísticas de Tempo das Partidas com Média */}
-      <div className="rounded-2xl border border-white/15 bg-black/35 p-4 sm:p-6">
-        <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-          <div>
-            <h3 className="flex items-center gap-2 text-lg font-extrabold text-white">
-              <Clock className="h-5 w-5 text-emerald-400" />
-              Tempo das Partidas &amp; Média da Edição
-            </h3>
-            <p className="mt-0.5 text-xs text-white/60">
-              Duração em minutos de cada partida finalizada na edição com linha
-              tracejada indicando o tempo médio.
-            </p>
-          </div>
-
-          {duracaoResumo.mediaSegundos !== null && (
-            <div className="flex flex-wrap gap-2 text-[11px] font-bold">
-              <span className="rounded-lg bg-amber-400/20 px-2.5 py-1 text-amber-300 ring-1 ring-amber-400/35">
-                Média: {formatDuration(duracaoResumo.mediaSegundos)}
-              </span>
-              {duracaoResumo.maisRapida && (
-                <span className="rounded-lg bg-emerald-500/20 px-2.5 py-1 text-emerald-300">
-                  Mais rápida:{" "}
-                  {formatDuration(duracaoResumo.maisRapida.duracaoSegundos)}
-                </span>
-              )}
-              {duracaoResumo.maisLonga && (
-                <span className="rounded-lg bg-white/10 px-2.5 py-1 text-white/80">
-                  Mais longa:{" "}
-                  {formatDuration(duracaoResumo.maisLonga.duracaoSegundos)}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {duracaoResumo.rows.length === 0 ? (
-          <div className="flex h-[240px] items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/25 px-4 text-center text-xs text-white/55">
-            Aguardando partidas finalizadas com cronômetro registrado nesta
-            edição para exibir as estatísticas de duração.
-          </div>
-        ) : (
-          <div className="h-[280px] w-full sm:h-[310px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={duracaoResumo.rows}
-                margin={{ top: 14, right: 16, left: 0, bottom: 8 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  stroke="rgba(255,255,255,0.08)"
-                />
-                <XAxis
-                  dataKey="label"
-                  stroke="rgba(255,255,255,0.55)"
-                  tick={{ fill: "rgba(255,255,255,0.8)", fontSize: 11 }}
-                />
-                <YAxis
-                  unit=" min"
-                  stroke="rgba(255,255,255,0.55)"
-                  tick={{ fill: "rgba(255,255,255,0.75)", fontSize: 11 }}
-                  width={54}
-                />
-                <Tooltip content={<DuracaoTooltip />} />
-                {duracaoResumo.mediaMinutos !== null && (
-                  <ReferenceLine
-                    y={duracaoResumo.mediaMinutos}
-                    stroke="#F59E0B"
-                    strokeWidth={2}
-                    strokeDasharray="6 4"
-                    label={{
-                      value: `Média: ${duracaoResumo.mediaMinutos} min`,
-                      position: "insideTopRight",
-                      fill: "#FCD34D",
-                      fontSize: 11,
-                      fontWeight: 700,
-                    }}
-                  />
-                )}
-                <Bar
-                  dataKey="duracaoMinutos"
-                  name="Duração (min)"
-                  fill="#10B981"
-                  radius={[8, 8, 0, 0]}
-                  maxBarSize={48}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        )}
-      </div>
+      {/* Seção de Análise de Tempo: Controle IQR + AreaChart + Boxplot por Jogador + Regressão Ridge */}
+      <DuracaoAnalyticsSection partidasEdicao={partidasEdicao} />
 
       {/* Controle Privado de Comentários das Partidas (EXCLUSIVO Admins e Secretários) */}
       {canViewComments && (

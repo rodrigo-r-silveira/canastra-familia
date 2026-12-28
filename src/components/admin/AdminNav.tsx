@@ -11,6 +11,7 @@ import {
   SlidersHorizontal,
   UserCog,
   FileClock,
+  Database,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import type { PortalRole, PortalUser } from "@/types/domain";
@@ -83,6 +84,12 @@ export function AdminNav({ user }: AdminNavProps) {
             href: "/admin/auditoria",
             label: "Auditoria",
             icon: FileClock,
+            exact: false,
+          },
+          {
+            href: "/admin/armazenamento",
+            label: "Uso do Banco & Armazenamento",
+            icon: Database,
             exact: false,
           },
         ]
