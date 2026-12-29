@@ -11,6 +11,7 @@ import {
   CartesianGrid,
   Tooltip,
   ReferenceLine,
+  Brush,
 } from "recharts";
 import {
   Search,
@@ -50,6 +51,171 @@ const LINE_COLORS = [
   "#E879F9",
 ];
 
+const MESES_CURTOS = [
+  "Jan",
+  "Fev",
+  "Mar",
+  "Abr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Set",
+  "Out",
+  "Nov",
+  "Dez",
+] as const;
+
+type EvolucaoGranularidade = "dia" | "mes" | "partida";
+
+interface EvolucaoTooltipItem {
+  name?: string;
+  value?: number | string | null;
+  color?: string;
+  dataKey?: string | number;
+  payload?: EvolucaoDisputaRow & { tooltipTitulo?: string };
+}
+
+function EvolucaoCustomTooltip({
+  active,
+  payload,
+  metric,
+}: {
+  active?: boolean;
+  payload?: ReadonlyArray<EvolucaoTooltipItem>;
+  metric: "pct" | "saldo";
+}) {
+  if (!active || !payload || payload.length === 0) return null;
+
+  const firstPayload = payload[0]?.payload;
+  const titulo =
+    firstPayload?.tooltipTitulo ??
+    (firstPayload
+      ? `${firstPayload.label} · ${formatDateBR(firstPayload.dataPartida)}`
+      : "");
+
+  const items = payload
+    .filter(
+      (item) =>
+        item.value !== null &&
+        item.value !== undefined &&
+        !Number.isNaN(Number(item.value))
+    )
+    .sort((a, b) => Number(b.value) - Number(a.value));
+
+  if (items.length === 0) return null;
+
+  return (
+    <div className="min-w-[190px] rounded-xl border border-white/15 bg-black/95 p-3 text-xs shadow-felt">
+      <p className="mb-2 border-b border-white/10 pb-1.5 font-bold text-amber-300">
+        {titulo}
+      </p>
+      <div className="space-y-1">
+        {items.map((item, idx) => {
+          const num = Number(item.value);
+          const formatted =
+            metric === "pct"
+              ? `${num.toFixed(1).replace(".", ",")}%`
+              : num > 0
+              ? `+${num}`
+              : String(num);
+          return (
+            <div
+              key={`${String(item.dataKey)}-${idx}`}
+              className="flex items-center justify-between gap-4"
+            >
+              <span className="flex items-center gap-1.5 truncate text-white/90">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: item.color ?? "#FFFFFF" }}
+                />
+                <span className="truncate">{item.name}</span>
+              </span>
+              <span className="shrink-0 font-mono font-bold text-white">
+                {formatted}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function aggregateEvolucaoSeries(
+  rows: ReadonlyArray<EvolucaoDisputaRow>,
+  granularidade: EvolucaoGranularidade
+): (EvolucaoDisputaRow & { tooltipTitulo: string })[] {
+  if (rows.length === 0) return [];
+
+  if (granularidade === "partida") {
+    return rows.map((r) => ({
+      ...r,
+      tooltipTitulo: `${r.label} · ${formatDateBR(r.dataPartida)}`,
+    }));
+  }
+
+  if (granularidade === "dia") {
+    const byDay = new Map<
+      string,
+      { lastRow: EvolucaoDisputaRow; count: number }
+    >();
+    for (const r of rows) {
+      const key = r.dataPartida;
+      const existing = byDay.get(key);
+      if (existing) {
+        existing.lastRow = r;
+        existing.count += 1;
+      } else {
+        byDay.set(key, { lastRow: r, count: 1 });
+      }
+    }
+    return Array.from(byDay.entries()).map(([iso, { lastRow, count }], idx) => {
+      const [, m, d] = iso.split("-");
+      const shortDate = d && m ? `${d}/${m}` : lastRow.label;
+      return {
+        ...lastRow,
+        indice: idx + 1,
+        label: shortDate,
+        tooltipTitulo: `${formatDateBR(iso)} (${count} ${
+          count === 1 ? "jogo" : "jogos"
+        } · até ${lastRow.label})`,
+      };
+    });
+  }
+
+  // Por Mês
+  const years = new Set(rows.map((r) => r.dataPartida.slice(0, 4)));
+  const multiYear = years.size > 1;
+  const byMonth = new Map<
+    string,
+    { lastRow: EvolucaoDisputaRow; count: number }
+  >();
+  for (const r of rows) {
+    const ym = r.dataPartida.slice(0, 7);
+    const existing = byMonth.get(ym);
+    if (existing) {
+      existing.lastRow = r;
+      existing.count += 1;
+    } else {
+      byMonth.set(ym, { lastRow: r, count: 1 });
+    }
+  }
+  return Array.from(byMonth.entries()).map(([ym, { lastRow, count }], idx) => {
+    const [y, m] = ym.split("-");
+    const monthName = MESES_CURTOS[Number(m) - 1] ?? ym;
+    const label = multiYear && y ? `${monthName}/${y.slice(2)}` : monthName;
+    return {
+      ...lastRow,
+      indice: idx + 1,
+      label,
+      tooltipTitulo: `${monthName}/${y ?? ""} (${count} ${
+        count === 1 ? "jogo" : "jogos"
+      } · até ${lastRow.label})`,
+    };
+  });
+}
+
 interface ClassificacaoPartidasTabProps {
   rankingGeral: RankingEntry[];
   initialViewMode: "oficial" | "geral";
@@ -78,13 +244,34 @@ export function ClassificacaoPartidasTab({
   const [viewMode, setViewMode] = useState<"oficial" | "geral">(initialViewMode);
   const [search, setSearch] = useState("");
   const [evolucaoMetric, setEvolucaoMetric] = useState<"pct" | "saldo">("pct");
+  const [granularidade, setGranularidade] = useState<EvolucaoGranularidade>(
+    () => (evolucaoPctData.length > 30 ? "dia" : "partida")
+  );
+  const [ignorarInicio, setIgnorarInicio] = useState<boolean>(
+    () => evolucaoPctData.length > 30
+  );
+  const [hoveredCompId, setHoveredCompId] = useState<string | null>(null);
 
-  const defaultSelectedIds = useMemo(
-    () => evolucaoCompetidores.slice(0, 6).map((c) => c.jogador_id),
+  const competidoresElegiveis = useMemo(
+    () => evolucaoCompetidores.filter((c) => c.elegivel),
     [evolucaoCompetidores]
   );
+
+  const top5EligibleIds = useMemo(() => {
+    const source =
+      competidoresElegiveis.length > 0
+        ? competidoresElegiveis
+        : evolucaoCompetidores;
+    return source.slice(0, 5).map((c) => c.jogador_id);
+  }, [competidoresElegiveis, evolucaoCompetidores]);
+
+  const top3EligibleIds = useMemo(
+    () => competidoresElegiveis.slice(0, 3).map((c) => c.jogador_id),
+    [competidoresElegiveis]
+  );
+
   const [selectedIds, setSelectedIds] = useState<string[] | null>(null);
-  const activeIds = selectedIds ?? defaultSelectedIds;
+  const activeIds = selectedIds ?? top5EligibleIds;
 
   function toggleCompetidor(id: string) {
     const current = new Set(activeIds);
@@ -144,8 +331,49 @@ export function ClassificacaoPartidasTab({
     ];
   }, [viewMode, elegiveis, naoElegiveis]);
 
-  const chartData =
+  const rawSeries =
     evolucaoMetric === "pct" ? evolucaoPctData : evolucaoSaldoData;
+  const canSkipInicio = rawSeries.length > 25;
+  const skipCount = canSkipInicio ? Math.min(15, Math.floor(rawSeries.length * 0.15)) : 0;
+
+  const chartData = useMemo(() => {
+    const sliced =
+      ignorarInicio && skipCount > 0 ? rawSeries.slice(skipCount) : rawSeries;
+    return aggregateEvolucaoSeries(sliced, granularidade);
+  }, [rawSeries, ignorarInicio, skipCount, granularidade]);
+
+  // Escala Y automática ("Zoom na disputa") ajustada aos jogadores selecionados
+  const yAxisDomain = useMemo<[number, number] | ["auto", "auto"]>(() => {
+    if (chartData.length === 0 || activeIds.length === 0) {
+      return evolucaoMetric === "pct" ? [0, 100] : ["auto", "auto"];
+    }
+    let minVal = Infinity;
+    let maxVal = -Infinity;
+    for (const row of chartData) {
+      for (const id of activeIds) {
+        const v = row[id];
+        if (typeof v === "number" && Number.isFinite(v)) {
+          if (v < minVal) minVal = v;
+          if (v > maxVal) maxVal = v;
+        }
+      }
+    }
+    if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
+      return evolucaoMetric === "pct" ? [0, 100] : ["auto", "auto"];
+    }
+    if (evolucaoMetric === "pct") {
+      const span = Math.max(8, maxVal - minVal);
+      const pad = Math.max(4, span * 0.12);
+      const lo = Math.max(0, Math.floor((minVal - pad) / 5) * 5);
+      const hi = Math.min(100, Math.ceil((maxVal + pad) / 5) * 5);
+      return lo < hi ? [lo, hi] : [0, 100];
+    }
+    const pad = Math.max(2, Math.ceil((maxVal - minVal) * 0.12));
+    return [Math.floor(minVal - pad), Math.ceil(maxVal + pad)];
+  }, [chartData, activeIds, evolucaoMetric]);
+
+  const showStaticDots = chartData.length <= 18;
+  const showBrush = chartData.length > 16;
 
   return (
     <div className="space-y-6">
@@ -373,153 +601,256 @@ export function ClassificacaoPartidasTab({
 
       {/* 2. Gráfico de Evolução da Disputa */}
       <div className="rounded-2xl border border-white/15 bg-black/35 p-4 sm:p-6">
-        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col justify-between gap-3 lg:flex-row lg:items-center">
           <div>
             <h3 className="flex items-center gap-2 text-lg font-extrabold text-white">
               <TrendingUp className="h-5 w-5 text-amber-400" />
-              Evolução da Disputa (Partida a Partida)
+              Evolução da Disputa
             </h3>
             <p className="mt-0.5 text-xs text-white/60">
-              Acompanhe como o aproveitamento (%) ou o saldo de vitórias (V − D)
-              dos concorrentes evoluiu ao longo das partidas registradas.
+              Acompanhe a evolução dos concorrentes com escala automática na
+              disputa. Passe o mouse em um nome para isolar sua linha.
             </p>
           </div>
 
-          <div className="inline-flex rounded-xl border border-white/15 bg-black/50 p-1 text-xs font-bold">
-            <button
-              type="button"
-              onClick={() => setEvolucaoMetric("pct")}
-              className={`rounded-lg px-3 py-1.5 transition ${
-                evolucaoMetric === "pct"
-                  ? "bg-amber-400 text-black"
-                  : "text-white/65 hover:text-white"
-              }`}
-            >
-              Aproveitamento %
-            </button>
-            <button
-              type="button"
-              onClick={() => setEvolucaoMetric("saldo")}
-              className={`rounded-lg px-3 py-1.5 transition ${
-                evolucaoMetric === "saldo"
-                  ? "bg-emerald-500 text-black"
-                  : "text-white/65 hover:text-white"
-              }`}
-            >
-              Saldo (V − D)
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Granularidade: Por Dia | Por Mês | Partida */}
+            <div className="inline-flex rounded-xl border border-white/15 bg-black/50 p-1 text-[11px] font-bold">
+              {(
+                [
+                  { key: "dia", label: "Por Dia" },
+                  { key: "mes", label: "Por Mês" },
+                  { key: "partida", label: "Partida" },
+                ] as const
+              ).map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  onClick={() => setGranularidade(g.key)}
+                  className={`rounded-lg px-2.5 py-1.5 transition ${
+                    granularidade === g.key
+                      ? "bg-white/20 text-white"
+                      : "text-white/55 hover:text-white"
+                  }`}
+                >
+                  {g.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Métrica: Aproveitamento % | Saldo (V - D) */}
+            <div className="inline-flex rounded-xl border border-white/15 bg-black/50 p-1 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setEvolucaoMetric("pct")}
+                className={`rounded-lg px-2.5 py-1.5 transition ${
+                  evolucaoMetric === "pct"
+                    ? "bg-amber-400 text-black"
+                    : "text-white/65 hover:text-white"
+                }`}
+              >
+                Aproveitamento %
+              </button>
+              <button
+                type="button"
+                onClick={() => setEvolucaoMetric("saldo")}
+                className={`rounded-lg px-2.5 py-1.5 transition ${
+                  evolucaoMetric === "saldo"
+                    ? "bg-emerald-500 text-black"
+                    : "text-white/65 hover:text-white"
+                }`}
+              >
+                Saldo (V − D)
+              </button>
+            </div>
           </div>
         </div>
 
-        {chartData.length < 2 || evolucaoCompetidores.length === 0 ? (
+        {rawSeries.length < 2 || evolucaoCompetidores.length === 0 ? (
           <div className="mt-4 rounded-xl border border-dashed border-white/15 bg-black/25 px-4 py-10 text-center text-xs text-white/55">
-            {chartData.length === 1
+            {rawSeries.length === 1
               ? "Apenas 1 partida finalizada até agora — assim que a 2ª partida terminar, a curva de evolução será desenhada aqui."
               : "Aguardando partidas finalizadas registradas no app para traçar a curva de evolução da disputa."}
           </div>
         ) : (
           <>
-            {/* Chips interativos de seleção de jogadores */}
-            <div className="mt-4 flex flex-wrap gap-1.5">
+            {/* Atalhos rápidos (Top 3 Elegíveis, Top 5 Elegíveis, Limpar) + Filtro início instável */}
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                <button
+                  type="button"
+                  disabled={top3EligibleIds.length === 0}
+                  onClick={() => setSelectedIds(top3EligibleIds)}
+                  className="rounded-lg border border-amber-400/40 bg-amber-400/15 px-2.5 py-1 text-amber-200 transition hover:bg-amber-400/25 disabled:opacity-35"
+                  title="Seleciona os 3 primeiros jogadores elegíveis do ranking"
+                >
+                  Top 3 (Elegíveis)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(top5EligibleIds)}
+                  className="rounded-lg border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 text-emerald-200 transition hover:bg-emerald-500/25"
+                  title="Seleciona os 5 primeiros jogadores elegíveis do ranking (padrão)"
+                >
+                  Top 5 (Elegíveis)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds([])}
+                  className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-white/65 transition hover:bg-white/15 hover:text-white"
+                >
+                  Limpar
+                </button>
+              </div>
+
+              {canSkipInicio && (
+                <label className="inline-flex cursor-pointer select-none items-center gap-2 rounded-lg border border-white/15 bg-black/45 px-2.5 py-1 text-[11px] font-semibold text-white/80 hover:border-white/30">
+                  <input
+                    type="checkbox"
+                    checked={ignorarInicio}
+                    onChange={(e) => setIgnorarInicio(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-amber-400"
+                  />
+                  <span>Ignorar início instável (J1–J{skipCount})</span>
+                </label>
+              )}
+            </div>
+
+            {/* Chips interativos de seleção de jogadores com destaque no hover */}
+            <div className="mt-3 flex flex-wrap gap-1.5">
               {evolucaoCompetidores.map((c, idx) => {
                 const isSelected = activeIds.includes(c.jogador_id);
+                const isHovered = hoveredCompId === c.jogador_id;
                 const color = LINE_COLORS[idx % LINE_COLORS.length];
                 return (
                   <button
                     key={c.jogador_id}
                     type="button"
                     onClick={() => toggleCompetidor(c.jogador_id)}
+                    onMouseEnter={() => {
+                      if (isSelected) setHoveredCompId(c.jogador_id);
+                    }}
+                    onMouseLeave={() => setHoveredCompId(null)}
                     className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold transition ${
                       isSelected
-                        ? "border-white/30 bg-white/15 text-white"
+                        ? isHovered
+                          ? "border-amber-300 bg-white/20 text-white shadow"
+                          : "border-white/30 bg-white/15 text-white"
                         : "border-white/10 bg-black/30 text-white/45 hover:text-white/80"
                     }`}
+                    title={
+                      c.elegivel
+                        ? `${c.nome} — ${c.jogos} jogos (${formatPercent(c.aproveitamento)})`
+                        : `${c.nome} — Abaixo do corte (${c.jogos} jogos)`
+                    }
                   >
                     <span
                       className="h-2.5 w-2.5 rounded-full"
                       style={{
-                        backgroundColor: isSelected ? color : "rgba(255,255,255,0.25)",
+                        backgroundColor: isSelected
+                          ? color
+                          : "rgba(255,255,255,0.25)",
                       }}
                     />
-                    {c.nome}
+                    <span>{c.nome}</span>
+                    {!c.elegivel && (
+                      <span className="text-[9px] font-normal text-white/45">
+                        ({c.jogos}J)
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
 
-            <div className="mt-4 h-[300px] w-full sm:h-[340px]">
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart
-                  data={chartData}
-                  margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="rgba(255,255,255,0.08)"
-                  />
-                  <XAxis
-                    dataKey="label"
-                    stroke="rgba(255,255,255,0.55)"
-                    tick={{ fill: "rgba(255,255,255,0.75)", fontSize: 11 }}
-                  />
-                  <YAxis
-                    domain={evolucaoMetric === "pct" ? [0, 100] : ["auto", "auto"]}
-                    unit={evolucaoMetric === "pct" ? "%" : ""}
-                    allowDecimals={false}
-                    stroke="rgba(255,255,255,0.55)"
-                    tick={{ fill: "rgba(255,255,255,0.75)", fontSize: 11 }}
-                    width={42}
-                  />
-                  {evolucaoMetric === "pct" ? (
-                    <ReferenceLine
-                      y={50}
-                      stroke="rgba(255,255,255,0.25)"
-                      strokeDasharray="4 4"
+            {activeIds.length === 0 ? (
+              <div className="mt-4 flex h-[280px] items-center justify-center rounded-xl border border-dashed border-white/15 bg-black/25 text-xs text-white/55">
+                Selecione ao menos 1 jogador acima (ou clique em &ldquo;Top 5
+                (Elegíveis)&rdquo;) para visualizar as curvas.
+              </div>
+            ) : (
+              <div className="mt-4 h-[330px] w-full sm:h-[370px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart
+                    data={chartData}
+                    margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
+                  >
+                    <CartesianGrid
+                      strokeDasharray="3 3"
+                      stroke="rgba(255,255,255,0.08)"
                     />
-                  ) : (
-                    <ReferenceLine
-                      y={0}
-                      stroke="rgba(255,255,255,0.25)"
-                      strokeDasharray="4 4"
+                    <XAxis
+                      dataKey="label"
+                      interval="preserveStartEnd"
+                      minTickGap={24}
+                      stroke="rgba(255,255,255,0.55)"
+                      tick={{ fill: "rgba(255,255,255,0.75)", fontSize: 11 }}
                     />
-                  )}
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "rgba(0,0,0,0.92)",
-                      border: "1px solid rgba(255,255,255,0.15)",
-                      borderRadius: "12px",
-                      fontSize: "12px",
-                    }}
-                    formatter={(value) => {
-                      if (value === null || value === undefined) return "—";
-                      const num = Number(value);
-                      return evolucaoMetric === "pct"
-                        ? `${num.toFixed(1).replace(".", ",")}%`
-                        : num > 0
-                        ? `+${num}`
-                        : String(num);
-                    }}
-                  />
-                  {evolucaoCompetidores.map((c, idx) => {
-                    if (!activeIds.includes(c.jogador_id)) return null;
-                    const color = LINE_COLORS[idx % LINE_COLORS.length];
-                    return (
-                      <Line
-                        key={c.jogador_id}
-                        type="monotone"
-                        dataKey={c.jogador_id}
-                        name={c.nome}
-                        stroke={color}
-                        strokeWidth={2.4}
-                        connectNulls
-                        dot={{ r: 3, fill: color }}
-                        activeDot={{ r: 5 }}
+                    <YAxis
+                      domain={yAxisDomain}
+                      unit={evolucaoMetric === "pct" ? "%" : ""}
+                      allowDecimals={false}
+                      stroke="rgba(255,255,255,0.55)"
+                      tick={{ fill: "rgba(255,255,255,0.75)", fontSize: 11 }}
+                      width={44}
+                    />
+                    {evolucaoMetric === "pct" ? (
+                      <ReferenceLine
+                        y={50}
+                        stroke="rgba(255,255,255,0.28)"
+                        strokeDasharray="4 4"
                       />
-                    );
-                  })}
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
+                    ) : (
+                      <ReferenceLine
+                        y={0}
+                        stroke="rgba(255,255,255,0.28)"
+                        strokeDasharray="4 4"
+                      />
+                    )}
+                    <Tooltip
+                      content={
+                        <EvolucaoCustomTooltip metric={evolucaoMetric} />
+                      }
+                    />
+                    {evolucaoCompetidores.map((c, idx) => {
+                      if (!activeIds.includes(c.jogador_id)) return null;
+                      const color = LINE_COLORS[idx % LINE_COLORS.length];
+                      const isDimmed =
+                        hoveredCompId !== null &&
+                        hoveredCompId !== c.jogador_id;
+                      const isHighlighted = hoveredCompId === c.jogador_id;
+                      return (
+                        <Line
+                          key={c.jogador_id}
+                          type="monotone"
+                          dataKey={c.jogador_id}
+                          name={c.nome}
+                          stroke={color}
+                          strokeWidth={isHighlighted ? 3.5 : 2.2}
+                          strokeOpacity={isDimmed ? 0.16 : 1}
+                          connectNulls
+                          dot={
+                            showStaticDots
+                              ? { r: 2.5, fill: color, strokeWidth: 0 }
+                              : false
+                          }
+                          activeDot={{ r: 5, strokeWidth: 1, stroke: "#000" }}
+                        />
+                      );
+                    })}
+                    {showBrush && (
+                      <Brush
+                        dataKey="label"
+                        height={24}
+                        stroke="#F59E0B"
+                        fill="rgba(0,0,0,0.6)"
+                        travellerWidth={10}
+                      />
+                    )}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </>
         )}
       </div>

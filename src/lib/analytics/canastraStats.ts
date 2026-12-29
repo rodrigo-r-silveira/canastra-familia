@@ -65,6 +65,7 @@ export interface EvolucaoCompetidor {
   jogos: number;
   vitorias: number;
   aproveitamento: number;
+  elegivel: boolean;
 }
 
 export interface TrioStats {
@@ -455,9 +456,23 @@ export function computeEdicaoDashboard(
     evolucaoSaldoData.push(saldoRow);
   });
 
+  const rankingInfoMap = new Map(
+    rankingGeral.map((r, idx) => [
+      r.jogador_id,
+      {
+        elegivel: r.elegivel_ranking !== false,
+        rankIdx: idx,
+      },
+    ])
+  );
+
   const evolucaoCompetidores: EvolucaoCompetidor[] = Array.from(
     playerMap.entries()
   )
+    .filter(
+      ([jogador_id]) =>
+        rankingInfoMap.size === 0 || rankingInfoMap.has(jogador_id)
+    )
     .map(([jogador_id, st]) => ({
       jogador_id,
       nome: st.nome,
@@ -465,11 +480,19 @@ export function computeEdicaoDashboard(
       vitorias: st.vitorias,
       aproveitamento:
         st.jogos > 0 ? Number(((st.vitorias / st.jogos) * 100).toFixed(1)) : 0,
+      elegivel: rankingInfoMap.get(jogador_id)?.elegivel ?? true,
     }))
     .sort((a, b) => {
+      if (a.elegivel !== b.elegivel) return a.elegivel ? -1 : 1;
+      const rankA = rankingInfoMap.get(a.jogador_id)?.rankIdx;
+      const rankB = rankingInfoMap.get(b.jogador_id)?.rankIdx;
+      if (rankA !== undefined && rankB !== undefined && rankA !== rankB) {
+        return rankA - rankB;
+      }
       if (b.aproveitamento !== a.aproveitamento) {
         return b.aproveitamento - a.aproveitamento;
       }
+      if (b.jogos !== a.jogos) return b.jogos - a.jogos;
       if (b.vitorias !== a.vitorias) return b.vitorias - a.vitorias;
       return a.nome.localeCompare(b.nome, "pt-BR");
     });
