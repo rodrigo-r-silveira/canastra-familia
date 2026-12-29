@@ -159,11 +159,13 @@ export function SinergiaParceirosSection({
                         {idx + 1}. {p.nome}
                       </p>
                       <p className="text-[11px] text-white/60">
-                        {p.vitoriasJuntos}V em {p.jogosJuntos}J juntos
+                        {p.jogosJuntos}{" "}
+                        {p.jogosJuntos === 1 ? "jogo juntos" : "jogos juntos"}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-md bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-300">
-                      {formatPercent(p.aproveitamento)}
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-emerald-500/20 px-2 py-0.5 font-mono text-[11px] font-extrabold text-emerald-300">
+                      {p.vitoriasJuntos}{" "}
+                      {p.vitoriasJuntos === 1 ? "vitória" : "vitórias"}
                     </span>
                   </li>
                 ))}
@@ -193,11 +195,13 @@ export function SinergiaParceirosSection({
                         {idx + 1}. {p.nome}
                       </p>
                       <p className="text-[11px] text-white/60">
-                        {p.derrotasJuntos}D em {p.jogosJuntos}J juntos
+                        {p.jogosJuntos}{" "}
+                        {p.jogosJuntos === 1 ? "jogo juntos" : "jogos juntos"}
                       </p>
                     </div>
-                    <span className="shrink-0 rounded-md bg-brand-red/20 px-2 py-0.5 font-mono text-[11px] font-extrabold text-rose-300">
-                      {formatPercent(p.aproveitamento)}
+                    <span className="shrink-0 whitespace-nowrap rounded-md bg-brand-red/20 px-2 py-0.5 font-mono text-[11px] font-extrabold text-rose-300">
+                      {p.derrotasJuntos}{" "}
+                      {p.derrotasJuntos === 1 ? "derrota" : "derrotas"}
                     </span>
                   </li>
                 ))}
