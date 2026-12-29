@@ -170,11 +170,25 @@ export interface CarrascoStat {
   taxaDerrota: number;
 }
 
+export interface SinergiaJogadorDetalhe {
+  jogador_id: string;
+  nome: string;
+  jogosJuntos: number;
+  vitoriasJuntos: number;
+  derrotasJuntos: number;
+  aproveitamentoJuntos: number | null;
+  jogosContra: number;
+  vitoriasContra: number;
+  derrotasContra: number;
+  aproveitamentoContra: number | null;
+}
+
 export interface PlayerSynergyComputed {
   totalPartidasAnalisadas: number;
   parceirosSorte: ParceiroStat[];
   parceirosZica: ParceiroStat[];
   maiorCarrasco: CarrascoStat | null;
+  todosRelacionamentos: SinergiaJogadorDetalhe[];
 }
 
 export function normalizeTrioKey(jogadores: ReadonlyArray<JogadorRef>): {
@@ -821,11 +835,56 @@ export function computePlayerSynergy(
         return b.jogosContra - a.jogosContra;
       })[0] ?? null;
 
+  const allOtherIds = new Set<string>([
+    ...parceirosMap.keys(),
+    ...oponentesMap.keys(),
+  ]);
+
+  const todosRelacionamentos: SinergiaJogadorDetalhe[] = Array.from(allOtherIds)
+    .map((id) => {
+      const p = parceirosMap.get(id);
+      const o = oponentesMap.get(id);
+      const jogosJuntos = p?.jogos ?? 0;
+      const vitoriasJuntos = p?.vitorias ?? 0;
+      const derrotasJuntos = p?.derrotas ?? 0;
+      const jogosContra = o?.jogos ?? 0;
+      const vitoriasContra = o?.vitoriasContraEle ?? 0;
+      const derrotasContra = o?.derrotasParaEle ?? 0;
+
+      return {
+        jogador_id: id,
+        nome: p?.nome ?? o?.nome ?? "Jogador",
+        jogosJuntos,
+        vitoriasJuntos,
+        derrotasJuntos,
+        aproveitamentoJuntos:
+          jogosJuntos > 0
+            ? Number(((vitoriasJuntos / jogosJuntos) * 100).toFixed(1))
+            : null,
+        jogosContra,
+        vitoriasContra,
+        derrotasContra,
+        aproveitamentoContra:
+          jogosContra > 0
+            ? Number(((vitoriasContra / jogosContra) * 100).toFixed(1))
+            : null,
+      };
+    })
+    .sort((a, b) => {
+      if (b.jogosJuntos !== a.jogosJuntos) return b.jogosJuntos - a.jogosJuntos;
+      const apA = a.aproveitamentoJuntos ?? -1;
+      const apB = b.aproveitamentoJuntos ?? -1;
+      if (apB !== apA) return apB - apA;
+      if (b.jogosContra !== a.jogosContra) return b.jogosContra - a.jogosContra;
+      return a.nome.localeCompare(b.nome, "pt-BR");
+    });
+
   return {
     totalPartidasAnalisadas,
     parceirosSorte,
     parceirosZica,
     maiorCarrasco,
+    todosRelacionamentos,
   };
 }
 
