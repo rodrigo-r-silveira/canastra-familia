@@ -53,6 +53,7 @@ export interface HallPlayerSummary {
   ativo: boolean;
   status: StatusJogador;
   sexo: SexoJogador | null;
+  data_nascimento: string | null;
   edicoesParticipadas: number;
   ouros: number;
   pratas: number;
@@ -160,6 +161,38 @@ export function filterEdicoesByPeriodo(
   return sorted;
 }
 
+/**
+ * Critério oficial de desempate da Classificação Consolidada:
+ * Pontos (DESC) > Percentual (DESC) > Número de jogos (DESC) > Maior idade (data_nascimento ASC) > Nome (ASC)
+ */
+export function compareHallConsolidadoDesempate(
+  a: Pick<
+    HallPlayerSummary,
+    "pontosCampeonato" | "aproveitamento" | "jogos" | "data_nascimento" | "nome"
+  >,
+  b: Pick<
+    HallPlayerSummary,
+    "pontosCampeonato" | "aproveitamento" | "jogos" | "data_nascimento" | "nome"
+  >
+): number {
+  if (b.pontosCampeonato !== a.pontosCampeonato) {
+    return b.pontosCampeonato - a.pontosCampeonato;
+  }
+
+  const apA = a.aproveitamento ?? -1;
+  const apB = b.aproveitamento ?? -1;
+  if (apB !== apA) return apB - apA;
+
+  if (b.jogos !== a.jogos) return b.jogos - a.jogos;
+
+  // Maior idade = data de nascimento mais antiga (string ISO YYYY-MM-DD menor); nulos por último
+  const nascA = a.data_nascimento ?? "9999-12-31";
+  const nascB = b.data_nascimento ?? "9999-12-31";
+  if (nascA !== nascB) return nascA.localeCompare(nascB);
+
+  return a.nome.localeCompare(b.nome, "pt-BR");
+}
+
 export function computeHallDaFama(
   edicoes: HallEdicao[],
   jogadoresBase: HallJogador[],
@@ -223,6 +256,7 @@ export function computeHallDaFama(
         ativo: jog.ativo,
         status: jog.status,
         sexo: jog.sexo,
+        data_nascimento: jog.data_nascimento,
         edicoesParticipadas: 0,
         ouros: 0,
         pratas: 0,
@@ -283,7 +317,7 @@ export function computeHallDaFama(
     };
   });
 
-  // Finaliza métricas derivadas e ordenação padrão (Pontos Campeonato DESC -> Ouros DESC -> Aproveitamento DESC)
+  // Finaliza métricas derivadas e ordenação oficial: Pontos > % > Jogos > Maior idade > Nome
   const jogadores = Array.from(accMap.values())
     .map((p) => {
       const podios = p.ouros + p.pratas + p.bronzes;
@@ -300,16 +334,7 @@ export function computeHallDaFama(
         jogosPorCorte,
       };
     })
-    .sort((a, b) => {
-      if (b.pontosCampeonato !== a.pontosCampeonato) {
-        return b.pontosCampeonato - a.pontosCampeonato;
-      }
-      if (b.ouros !== a.ouros) return b.ouros - a.ouros;
-      const apA = a.aproveitamento ?? -1;
-      const apB = b.aproveitamento ?? -1;
-      if (apB !== apA) return apB - apA;
-      return a.nome.localeCompare(b.nome, "pt-BR");
-    });
+    .sort(compareHallConsolidadoDesempate);
 
   // KPIs
   const maxOuros = jogadores.reduce((m, p) => Math.max(m, p.ouros), 0);

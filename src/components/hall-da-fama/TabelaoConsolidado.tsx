@@ -10,7 +10,10 @@ import {
   ArrowDown,
   Scissors,
 } from "lucide-react";
-import type { HallPlayerSummary } from "@/lib/analytics/hallDaFama";
+import {
+  compareHallConsolidadoDesempate,
+  type HallPlayerSummary,
+} from "@/lib/analytics/hallDaFama";
 import { formatPercent, normalizeText } from "@/lib/utils/format";
 import { LendaBadge } from "@/components/ui/LendaBadge";
 
@@ -71,11 +74,7 @@ export function TabelaoConsolidado({
           : b[sortField];
 
       if (valA !== valB) return (valA - valB) * mul;
-      if (b.pontosCampeonato !== a.pontosCampeonato) {
-        return b.pontosCampeonato - a.pontosCampeonato;
-      }
-      if (b.ouros !== a.ouros) return b.ouros - a.ouros;
-      return a.nome.localeCompare(b.nome, "pt-BR");
+      return compareHallConsolidadoDesempate(a, b);
     });
 
     return list;
@@ -100,8 +99,8 @@ export function TabelaoConsolidado({
             Classificação Consolidada ({sortedAndFiltered.length})
           </h2>
           <p className="text-xs text-white/55">
-            Clique em qualquer coluna para ordenar · Aproveitamento considera
-            apenas edições com jogos registrados (2009+).
+            Desempate: Pontos → % → Jogos → Maior idade · Aproveitamento
+            considera apenas edições com jogos registrados (2009+).
           </p>
         </div>
 
