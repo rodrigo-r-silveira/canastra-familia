@@ -9,6 +9,7 @@ export interface HallEdicao {
   status: "ATIVO" | "FINALIZADO";
   origem: "SISTEMA" | "IMPORTADO";
   minimo_jogos: number | null;
+  total_partidas_finalizadas?: number | null;
 }
 
 export interface HallJogador {

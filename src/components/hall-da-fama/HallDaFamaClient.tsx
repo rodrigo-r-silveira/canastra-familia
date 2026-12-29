@@ -27,6 +27,7 @@ import { KpiCards } from "@/components/hall-da-fama/KpiCards";
 import { EvolucaoPodiosTab } from "@/components/hall-da-fama/EvolucaoPodiosTab";
 import { EficienciaCortesTab } from "@/components/hall-da-fama/EficienciaCortesTab";
 import { MapaParticipacaoHeatmap } from "@/components/hall-da-fama/MapaParticipacaoHeatmap";
+import { FunilBinomialChart } from "@/components/hall-da-fama/FunilBinomialChart";
 import { DemografiaDuelosTab } from "@/components/hall-da-fama/DemografiaDuelosTab";
 import { TabelaoConsolidado } from "@/components/hall-da-fama/TabelaoConsolidado";
 import { PlayerProfileModal } from "@/components/jogador/PlayerProfileModal";
@@ -256,11 +257,18 @@ export function HallDaFamaClient({
         )}
 
         {activeTab === "heatmap" && (
-          <MapaParticipacaoHeatmap
-            edicoes={computed.edicoesFiltradas}
-            jogadores={computed.jogadores}
-            onSelectPlayer={setSelectedPlayerId}
-          />
+          <div className="space-y-6">
+            <MapaParticipacaoHeatmap
+              edicoes={computed.edicoesFiltradas}
+              jogadores={computed.jogadores}
+              onSelectPlayer={setSelectedPlayerId}
+            />
+            <FunilBinomialChart
+              edicoes={computed.edicoesFiltradas}
+              jogadores={computed.jogadores}
+              onSelectPlayer={setSelectedPlayerId}
+            />
+          </div>
         )}
 
         {activeTab === "demografia" && (

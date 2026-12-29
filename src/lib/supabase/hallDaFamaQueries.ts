@@ -18,6 +18,7 @@ interface RawCampRow {
   status: "ATIVO" | "FINALIZADO";
   origem: "SISTEMA" | "IMPORTADO";
   minimo_jogos: number | null;
+  total_partidas_finalizadas: number | null;
   dados_mascarados: boolean;
 }
 
@@ -49,7 +50,9 @@ export const loadHallDaFamaDataset = cache(
     await Promise.all([
       supabase
         .from("vw_campeonatos_publicos")
-        .select("id, nome, ano, status, origem, minimo_jogos, dados_mascarados")
+        .select(
+          "id, nome, ano, status, origem, minimo_jogos, total_partidas_finalizadas, dados_mascarados"
+        )
         .eq("status", "FINALIZADO")
         .eq("dados_mascarados", false)
         .order("ano", { ascending: true, nullsFirst: false }),
@@ -75,6 +78,7 @@ export const loadHallDaFamaDataset = cache(
       status: c.status,
       origem: c.origem,
       minimo_jogos: c.minimo_jogos,
+      total_partidas_finalizadas: c.total_partidas_finalizadas,
     }));
 
   const jogadores: HallJogador[] = (
