@@ -139,6 +139,22 @@ export function FunilBinomialChart({
       ? selectedEdicaoInfo.corte20
       : Math.max(1, Math.floor(refN * 0.2));
 
+  // Média dinâmica de jogos e participação (%) sobre os pontos do filtro atual
+  const { mediaJogos, mediaParticipacaoPct } = useMemo(() => {
+    if (statsPoints.length === 0) {
+      return { mediaJogos: null, mediaParticipacaoPct: null };
+    }
+    const somaJogos = statsPoints.reduce((acc, p) => acc + p.jogos, 0);
+    const somaPct = statsPoints.reduce((acc, p) => acc + p.participacaoPct, 0);
+    return {
+      mediaJogos: Number((somaJogos / statsPoints.length).toFixed(1)),
+      mediaParticipacaoPct: Number((somaPct / statsPoints.length).toFixed(1)),
+    };
+  }, [statsPoints]);
+
+  const mediaXVal =
+    eixoX === "percentual" ? mediaParticipacaoPct : mediaJogos;
+
   // Domínio dinâmico do eixo X
   const maxX = useMemo(() => {
     if (eixoX === "percentual") {
@@ -264,6 +280,13 @@ export function FunilBinomialChart({
 
   const x15 = toX(cota15Val);
   const x20 = toX(cota20Val);
+  const xMedia = mediaXVal !== null ? toX(mediaXVal) : null;
+  const mediaLabelText =
+    mediaXVal !== null
+      ? eixoX === "percentual"
+        ? `Média: ${mediaXVal.toFixed(1).replace(".", ",")}%`
+        : `Média: ${mediaXVal.toFixed(1).replace(".", ",")}j`
+      : null;
 
   return (
     <div className="rounded-2xl border border-white/15 bg-black/35 p-4 sm:p-6">
@@ -708,6 +731,49 @@ export function FunilBinomialChart({
               </text>
             </g>
 
+            {/* Linha Vertical — Média de Jogos / Participação */}
+            {xMedia !== null && mediaLabelText && (
+              <g>
+                <line
+                  x1={xMedia}
+                  y1={PAD_T}
+                  x2={xMedia}
+                  y2={SVG_H - PAD_B}
+                  stroke="#38BDF8"
+                  strokeWidth={2}
+                  strokeDasharray="6,4"
+                />
+                <rect
+                  x={Math.min(
+                    SVG_W - PAD_R - 96,
+                    Math.max(PAD_L + 4, xMedia - 47)
+                  )}
+                  y={SVG_H - PAD_B - 24}
+                  width={94}
+                  height={18}
+                  rx={5}
+                  fill="#0C4A6E"
+                  stroke="#38BDF8"
+                  strokeWidth={1}
+                />
+                <text
+                  x={
+                    Math.min(
+                      SVG_W - PAD_R - 96,
+                      Math.max(PAD_L + 4, xMedia - 47)
+                    ) + 47
+                  }
+                  y={SVG_H - PAD_B - 11.5}
+                  fill="#E0F2FE"
+                  fontSize={10}
+                  fontWeight={800}
+                  textAnchor="middle"
+                >
+                  {mediaLabelText}
+                </text>
+              </g>
+            )}
+
             {/* Pontos (Temporadas individuais) */}
             {orderedPoints.map((p) => {
               const cx = toX(
@@ -854,6 +920,13 @@ export function FunilBinomialChart({
             <span className="h-2.5 w-2.5 rounded-full bg-slate-400" />
             &lt; 15% (dentro da curva)
           </span>
+          {mediaJogos !== null && mediaParticipacaoPct !== null && (
+            <span className="inline-flex items-center gap-1.5 text-sky-300">
+              <span className="inline-block h-3 w-0 border-l-2 border-dashed border-sky-400" />
+              Média: {mediaJogos.toFixed(1).replace(".", ",")}j (
+              {mediaParticipacaoPct.toFixed(1).replace(".", ",")}%)
+            </span>
+          )}
         </div>
         <span className="text-white/55">
           {statsPoints.length} temporadas no filtro atual
